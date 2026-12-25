@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Headache Insights",
+        "description": "Een persoonlijk dagboek met beschrijvende statistiek. Het stelt geen diagnoses en geeft geen behandeladvies. Verbanden kunnen toevallig zijn. Hostbeheerders en Home Assistant-back-ups kunnen dagboekgegevens inzien.",
+        "data": {"acknowledged": "Ik begrijp dit"}
+      }
+    },
+    "abort": {"already_configured": "Headache Insights is al ingesteld."},
+    "error": {"acknowledgment_required": "Bevestig dat je dit begrijpt om door te gaan."}
+  }
+}

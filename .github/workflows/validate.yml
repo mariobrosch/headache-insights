@@ -1,0 +1,41 @@
+name: Validate integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: git diff --exit-code -- custom_components/headache_insights/www/card.js
+      - run: python3 scripts/package.py
+      - run: |
+          image=ghcr.io/home-assistant/home-assistant:2026.12.3
+          docker run --rm --network none -v "$PWD:/app:ro" -w /app --entrypoint python "$image" -m unittest discover -s tests
+          docker run --rm --network none -v "$PWD:/app:ro" -w /app --entrypoint python "$image" tests/ha_smoke.py

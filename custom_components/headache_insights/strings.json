@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Headache Insights",
+        "description": "A personal diary and descriptive statistics tool. It gives no diagnoses or treatment advice. Associations can be coincidental. Host administrators and Home Assistant backups can access stored diary data.",
+        "data": {"acknowledged": "I understand"}
+      }
+    },
+    "abort": {"already_configured": "Headache Insights is already set up."},
+    "error": {"acknowledgment_required": "Confirm that you understand to continue."}
+  }
+}
