@@ -1,215 +1,239 @@
 # Headache Insights
 
-Lokaal hoofdpijndagboek voor Home Assistant met een generieke CSV-import. De
-kaart ondersteunt starten, stoppen, achteraf toevoegen, aanpassen, verwijderen,
-periode- en typefilters en kernstatistieken. Pijnscore 0 telt mee. Een
-historische registratie zonder eindtijd heeft onbekende duur.
+A local headache diary for Home Assistant. Record an attack as it happens or
+add it later with a guided form. Keep pain scores, symptoms and notes, view
+descriptive statistics, and import existing records from CSV.
 
-## Installatie
+## Installation
 
-De opgegeven minimumversie is Home Assistant 2026.12.3, de versie waarop
-het pakket is getest. De repository volgt de HACS-indeling die ook de
-ingebouwde Marketplace gebruikt. Home Assistant vanaf 2026.11 blokkeert
-de losse HACS-integratie ten gunste van Marketplace.
-[Repository-indeling en installatiebeperkingen](https://contributors.home-assistant.io/marketplace/reference/repository-structure/)
+The minimum supported version is Home Assistant 2026.12.3, the version used
+to test the package. The repository follows the HACS layout shared by Home
+Assistant Marketplace. Starting with Home Assistant 2026.11, Marketplace
+replaces the standalone HACS integration.
+[Repository layout and installation requirements](https://contributors.home-assistant.io/marketplace/reference/repository-structure/)
 
 ### Home Assistant Marketplace
 
-Open de [repository in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mariobrosch&repository=headache-insights&category=integration)
-en voeg die toe als aangepaste repository. Voor installatie vanuit een
-aangepaste repository vraagt Marketplace om een gekoppeld GitHub-account.
-Installeer de nieuwste versie, voeg de integratie toe via **Instellingen → Apparaten en diensten**
-en voeg de dashboardresource toe zoals hieronder beschreven.
+Open the [repository in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mariobrosch&repository=headache-insights&category=integration)
+and add it as a custom integration repository. Marketplace requires a
+connected GitHub account to install from a custom repository. Install the
+latest release, then add **Headache Insights** under **Settings → Devices &
+services → Add integration**.
 
-### Lokaal installatiepakket
+### Manual installation
 
-Pak het archief uit. Kopieer de map
-`custom_components/headache_insights` naar `<config>/custom_components/` van een
-Home Assistant-installatie. Herstart HA en voeg **Headache Insights** toe via
-**Instellingen → Apparaten en diensten → Integratie toevoegen**. Zet indien
-nodig de geavanceerde modus van je HA-profiel aan om dashboardresources te
-beheren. Voeg de resource `/headache_insights/card.js` als **JavaScript-module**
-toe via **Instellingen → Dashboards → Resources**. Voeg daarna de kaart
-**Headache Insights** toe of gebruik in de kaarteditor het type
-`custom:headache-insights-card`. De gebundelde kaart wordt lokaal geladen.
-[Home Assistant-documentatie over aangepaste kaarten](https://contributors.home-assistant.io/frontend/custom-ui/card/)
+Extract the release archive and copy `custom_components/headache_insights`
+into your instance's `<config>/custom_components/` directory. Restart Home
+Assistant and add **Headache Insights** under **Settings → Devices &
+services → Add integration**.
 
-## Keuzes
+### Add the dashboard card
 
-- Eén HA-configuratie-entry voor de installatie. Per HA-account ontstaat bij
-  de eerste registratie een eigen profiel. De WebSocket-verbinding bepaalt
-  de eigenaar. De kaart gebruikt de tijdzone van de browser voor kalenderdagen.
-  [HA-documentatie over config flows](https://contributors.home-assistant.io/core/integrations/config-flow/)
-  [HA-documentatie over WebSocket-commando's](https://contributors.home-assistant.io/frontend/extending/websocket-api/)
-- SQLite in `.storage/headache_insights.sqlite3`, met bestandsmodus 0600,
-  transacties in een executor en een schema-versie. De database blijft
-  behouden bij het verwijderen van de integratie. Met **Mijn dagboek wissen**
-  verwijder je de registraties en persoonlijke instellingen van je eigen account uit de actieve database.
-  HA- en hostbeheerders hebben toegang tot opslag. Back-ups kunnen oudere
-  gegevens bevatten. Bewaar en herstel de database met gestopte HA als je
-  handmatig een kopie maakt. De automatische HA-back-up en het herstelpad
-  zijn nog niet getest.
-- De TypeScript/Lit-kaart houdt gegevens in geheugen en wist die bij het
-  wisselen van account. De integratie publiceert geen dagboekgegevens als
-  entiteiten. Ontwikkel en test met synthetische gegevens.
-- Brondata en dagboek blijven in de eigen HA-configuratie, buiten het installatiepakket.
+In **Settings → Dashboards → Resources**, register
+`/headache_insights/card.js` as a **JavaScript module**. Enable Advanced mode
+in your Home Assistant profile if the Resources menu is hidden. Add the
+**Headache Insights** card to a dashboard or use the card type
+`custom:headache-insights-card` in the YAML editor.
+[Home Assistant custom card documentation](https://contributors.home-assistant.io/frontend/custom-ui/card/)
 
-## Aanvallen uit een CSV importeren
+## Using the card
 
-Open **CSV importeren** in de Headache Insights-kaart. Kies een bestand van
-maximaal 192 KiB (1000 gegevensrijen, maximaal 64 kolommen). Controleer de
-voorgestelde tekstcodering, headerregel en kolomkoppelingen. De wizard begint met **Migraine Buddy (NL/EN)** en stelt bij een herkende
-export de kolomkoppelingen en datum-/duurformaten voor. Bij andere CSV’s
-valt de wizard terug op de generieke indeling.
-Kolom `#` wordt behandeld als rijnummer. Locatiehashkolommen staan standaard
-buiten de preset.
+The card UI is currently in Dutch.
 
-Selecteer bij een onbekende indeling de startkolom en eventueel aparte
-kolommen voor tijd, offset, eindtijd of duur. Open **Datums, getallen en
-labels** voor de interpretatie van lokale tijden, duur, pijnscore en
-labelgroepen. Een tweecijferig jaar vereist expliciete selectie of controle
-van het voorgestelde datumformaat. Je kunt je eigen koppelingen opslaan en
-hergebruiken bij dezelfde headers.
+- **Dagboek** (Diary) contains the recording controls and the registrations
+  table. Start and stop an attack in real time, or use **Aanval achteraf
+  toevoegen** to add an earlier one. The wizard supports quick time choices,
+  a pain scale, a head map, and optional detail fields. A pain score of zero
+  counts as a recorded score. A historical attack without an end time has
+  unknown duration.
+- **Analyse** (Analysis) contains the selected-period statistics, monthly
+  trends, period comparisons, monthly report, and exploratory associations.
+  The date and type filters are shared with the diary.
+- **Gegevens** (Data) contains CSV import and export, Home Assistant source
+  settings, and the option to erase your diary.
 
-Maak een preview en controleer de rijen. Je kunt bronwaarden corrigeren en
-daarna de preview opnieuw maken. Identieke rijen worden overgeslagen.
-Bij een mogelijke match kies je overslaan, toevoegen of, bij één geschikt
-bestaand record, bijwerken. Een eerder verwijderde registratie vraagt een
-expliciete keuze om opnieuw toe te voegen. Opslaan vereist bevestiging.
-Via **Eerdere batches** kun je een batch terugdraaien zolang de betrokken
-registraties sindsdien dezelfde versie hebben. Bij een conflict blijft de
-hele batch behouden.
+## Data and privacy
 
-De CSV wordt lokaal via de geauthenticeerde HA-WebSocket verwerkt. Preview
-en bronbestand worden niet opgeslagen. De database bewaart wel de
-genormaliseerde registraties, importinstellingen, ontdubbelingskenmerken
-en vorige versies die nodig zijn om een update terug te draaien. De preset
-is getest met synthetische Nederlandse en Engelse voorbeelden.
-[Migraine Buddy-instructies voor exporteren](https://migrainebuddy.com/help-center/category/account-data/)
+Each Home Assistant account has its own diary. The authenticated WebSocket
+session determines the owner, and source access follows Home Assistant entity
+read permissions. The card keeps private data in memory and clears it when
+the account changes. Diary records are not exposed as Home Assistant entities.
+[WebSocket documentation](https://contributors.home-assistant.io/frontend/extending/websocket-api/)
+[Entity permissions](https://contributors.home-assistant.io/core/internals/permissions/)
 
-## Historische sensormetingen importeren
+Data is stored in `.storage/headache_insights.sqlite3` with file mode 0600,
+versioned SQLite transactions, secure deletion, and in-memory temporary
+tables. The database survives removal of the integration. **Mijn dagboek
+wissen** deletes the signed-in account's records and settings from the active
+database. Host administrators and anyone with access to Home Assistant
+backups can read the stored data. Encryption at rest depends on the host
+and backup storage. Stop Home Assistant before manually copying or restoring
+the database. Automatic backup and restore have not been tested.
 
-Kies in dezelfde **CSV-importwizard** het importtype **Historische
-sensormetingen**. Deze gegevens komen in je eigen meetoverzicht, onder
-**Opgeslagen CSV-metingen**.
+## Import attacks from CSV
 
-- **Long-form** bevat één meting per regel. Koppel het meettijdstip en de
-  waarde. Selecteer kolommen voor bron, meetcategorie en eenheid, of geef
-  daarvoor vaste waarden op. Een kwaliteitskolom is optioneel.
-- **Wide-form** bevat een tijdstip en meerdere meetkolommen per regel.
-  Voeg maximaal acht meetkolommen toe en geef elk een eigen categorie en
-  eenheid. Kies een bronkolom of één vaste bronnaam.
+Under **Gegevens**, choose **CSV importeren**. Files can contain up to
+192 KiB, 1,000 data rows, and 64 columns. The wizard starts with the
+**Migraine Buddy (NL/EN)** preset and suggests mappings and date and duration
+formats for recognized exports. Other files use the generic mapping. The
+preset treats `#` as a row number and leaves geohash columns unmapped.
 
-De preview controleert elk meetpunt afzonderlijk. Een lege waarde blijft
-onbekend en nul blijft nul. De combinatie van bron, meetcategorie en
-tijdstip identificeert de meting. Bij een afwijkende waarde, eenheid of
-kwaliteit kies je expliciet of je de bestaande meting bijwerkt. De wizard bewaart de eenheid zoals aangeleverd. Per bestand kun je maximaal 4000 meetpunten verwerken.
+For other layouts, map the start timestamp and any columns for separate time,
+UTC offset, end time, or duration. Open **Datums, getallen en labels** to
+adjust date and number formats, units, and label groups. Check the date format
+when a file uses two-digit years. You can save mappings and reuse them with
+matching headers.
 
-Via **Eerdere batches** kun je imports terugdraaien zolang de betrokken
-metingen dezelfde versie hebben. CSV-metingen blijven op hun oorspronkelijke
-tijdstip bewaard, los van de uurlijkse HA-bronhistorie en het aanvalsdagboek.
+Review the preview before confirming. You can correct source values and run
+the preview again. Identical rows are skipped. For a possible match, you can
+skip, add a new entry, or update if there is one eligible matching record.
+You must explicitly opt in to reimport a previously deleted record.
+**Eerdere batches** can undo a batch if its affected records still have
+the same versions. A conflict blocks the entire undo.
 
-## Je dagboek exporteren
+The authenticated WebSocket processes the file locally. The source file
+and preview are not saved. The database retains normalized records, import
+settings, deduplication information, and previous values needed for undo.
+The preset is tested with synthetic Dutch and English examples.
+[Migraine Buddy export instructions](https://migrainebuddy.com/help-center/category/account-data/)
 
-Open **Privacy → Mijn dagboek als CSV downloaden**. De export bevat alle
-registraties van je ingelogde account, ongeacht de geselecteerde periode.
-Bij een groot dagboek verschijnt **Volgend CSV-deel downloaden**. Elk deel
-heeft een eigen header en past binnen de limieten van de importwizard.
+## Import historical sensor measurements
 
-Het open formaat **Headache Insights v1** gebruikt UTF-8, komma's, een
-header die begint met `headache_insights_v1`, en ISO 8601-tijdstempels met
-offset. De kolommen bevatten de registratie-ID, begin- en eindtijd,
-tijdzone, status, pijnscore en vrije velden. Een leeg eindveld betekent
-onbekende duur. Een actief geëxporteerde aanval blijft in de CSV herkenbaar
-aan `status=active` en wordt bij import een historische registratie met
-onbekende duur. Lege pijnscores blijven leeg en een pijnscore van 0 blijft 0.
+Choose **Historische sensormetingen** in the CSV wizard. Your results appear
+under **Opgeslagen CSV-metingen**.
 
-De wizard herkent het formaat automatisch en verwerkt elk CSV-deel apart.
-Vrije tekst die een spreadsheet als formule kan behandelen krijgt een
-beschermende apostrof. De preset herstelt die tekst bij herimport. Bewaar
-het originele CSV-bestand als je het later wilt importeren.
+- **Long format** has one measurement per row. Map the timestamp and value.
+  Source, measurement category, and unit can come from columns or fixed
+  values. A quality column is optional.
+- **Wide format** has a timestamp and several measurement columns per row.
+  Map up to eight measurement columns, each with its own category and unit.
+  Select a source column or provide a fixed source name.
 
-## Optionele HA-bronnen koppelen
+The preview validates each measurement. Blank values remain unknown and zero
+remains zero. Source, measurement category, and timestamp identify an existing
+measurement. A changed value, unit, or quality requires you to approve an
+update. Units are stored as supplied. The limit is 4,000 measurements per
+file. **Eerdere batches** can undo imports while the affected versions remain
+unchanged. CSV measurements retain their original timestamps and are stored
+separately from both hourly HA source history and headache records.
 
-Open **Mijn HA-bronnen → Bron toevoegen** in de kaart. Zoek op naam of
-entiteits-ID, kies de numerieke entiteitswaarde of een numeriek attribuut en
-geef het je eigen meetcategorie. **Waarde bekijken** toont wat Home Assistant
-op dit moment meldt. Je kunt meerdere koppelingen opslaan en ze later
-aanpassen, uitschakelen of verwijderen. De koppelingen zijn per account.
-Headache Insights controleert bij zoeken, lezen en koppelen je HA-leesrecht.
-[Home Assistant-documentatie over entiteitsrechten](https://contributors.home-assistant.io/core/internals/permissions/)
+## Export your diary
 
-Gebruik bijvoorbeeld een numerieke sensor van een andere integratie, of
-`pressure` op een weerentiteit. Als HA een eenheid meldt, bewaart de kaart
-die bij de koppeling. Bij attributen zonder bijbehorende eenheid kun je zelf
-de eenheid invoeren. Bij een afwijkende HA-eenheid toont de kaart een
-melding en houdt ze de waarde tegen. De weergegeven tijd komt van HA en
-kan afwijken van de werkelijke meettijd. Stel per bron in na hoeveel
-minuten een HA-waarde als verouderd geldt.
+Under **Gegevens**, choose **Mijn dagboek als CSV downloaden**. The download
+contains all records from the signed-in account, regardless of the period
+filter. Large exports are split into parts that the import wizard can process
+independently.
 
-### Historische metingen
+The open **Headache Insights v1** format uses UTF-8, comma separators, a
+header starting with `headache_insights_v1`, and ISO 8601 timestamps with
+offsets. Columns include the record ID, start and end times, time zone,
+status, pain score, and free-text fields. An empty end time means unknown
+duration. A running attack is exported as `status=active` and is reimported
+as a historical entry with unknown duration. Blank pain scores stay blank
+and zero stays zero.
 
-Vink **Nieuwe metingen lokaal bewaren** aan per bron. Deze keuze staat
-standaard uit en werkt vanaf het inschakelen. Via **Historie bekijken →
-Recorder-historie ophalen** kun je daarnaast handmatig een periode (maximaal
-31 dagen) importeren voor een ingeschakelde bron. Recorder moet die entiteit
-en periode zelf hebben opgeslagen. Zowel numerieke entiteitswaarden als
-attribuutwijzigingen kunnen worden opgehaald. De import toont hoeveel
-uurvakken geldige gegevens bevatten. [Home Assistant Recorder](https://www.home-assistant.io/integrations/recorder/)
+The wizard recognizes the format automatically. Text that spreadsheets
+might interpret as a formula gets a protective apostrophe, which the preset
+removes on reimport. Keep the original file if you plan to import it later.
 
-Headache Insights bewaart per bronversie en UTC-uur de laatste geldige waarde,
-de eenheid, het HA-tijdstip en de herkomst. Een onbekende waarde krijgt geen
-nul en lege uren blijven leeg. De HA-tijd is het tijdstip van de melding,
-dat kan afwijken van de werkelijke meettijd. Opnieuw importeren maakt geen
-dubbele uurvakken. Een nieuwere lokale meting heeft voorrang op oudere
-Recorder-data. Bij een gewijzigde bronkoppeling blijven eerdere metingen
-herkenbaar aan hun oorspronkelijke categorie, entiteit en eenheid.
+## Connect optional Home Assistant sources
 
-De metingen staan per account in de lokale SQLite-database met bestandsmodus
-0600. De integratie controleert HA-leesrechten bij opslag en uitlezen, gebruikt
-SQLite secure-delete en houdt tijdelijke SQLite-tabellen in geheugen.
-Hostbeheerders en houders van HA-back-ups kunnen deze gegevens inzien.
-Versleuteling in rust is afhankelijk van de host en back-upopslag.
-**Opgeslagen metingen wissen** verwijdert de lokale historie van een bron.
-Het uitschakelen van opslag stopt nieuwe metingen en behoudt bestaande
-metingen. Een bron verwijderen wist ook de lokale historie van die bron.
-Recorder en oudere back-ups houden hun eigen kopieën en bewaarbeleid.
+Open **Gegevens → Mijn HA-bronnen → Bron toevoegen**. Search by entity name
+or ID, choose a numeric state or attribute, and name the measurement
+category. **Waarde bekijken** previews the value. Each account can change,
+disable, or remove its own mappings. Entity read permission is checked when
+searching, linking, and reading values.
 
-## Maandtrends en periodevergelijking
+For example, use a sensor state or the `pressure` attribute of a weather
+entity. If Home Assistant reports a unit, the card saves it with the mapping
+and flags later mismatches. You can supply a unit for attributes without one.
+The displayed time comes from HA and may differ from the actual measurement
+time. Set the age after which the value is marked stale.
 
-Het dashboard toont de twaalf maanden tot en met het gekozen einde.
-De laatste maand kan gedeeltelijk zijn. Het typefilter geldt ook voor
-de trends en de vergelijkingen. De geselecteerde periode wordt vergeleken
-met dezelfde hoeveelheid kalenderdagen direct ervoor en vanaf dezelfde
-kalenderdatum een jaar eerder. Een lopende periode telt tot en met
-vandaag. Bij 29 februari begint de vergelijking een jaar eerder op
-28 februari.
+### Historical measurements
 
-De vergelijking toont starts, dagen met registratie, unieke duur en
-gemiddelde pijn met het aantal ingevulde scores. Zonder registraties
-is het verschil onbekend. Bij een referentieperiode met registraties
-maar zonder starts verschijnt alleen het absolute verschil.
+Enable **Nieuwe metingen lokaal bewaren** per source to retain new
+measurements. It is off by default. From **Historie bekijken → Recorder-historie
+ophalen**, you can backfill up to 31 days for an enabled source, subject to what
+Recorder has retained for the entity. The result shows the number of hourly
+buckets with valid data. [Home Assistant Recorder](https://www.home-assistant.io/integrations/recorder/)
 
-## Persoonlijk maandoverzicht
+The latest valid measurement is kept per source version and UTC hour, along
+with its unit, HA timestamp, and provenance. Missing values and empty hours
+stay missing. Reimport does not duplicate hourly buckets, and newer local
+measurements take precedence over older Recorder data. If a mapping changes,
+older measurements keep their original category, entity, and unit.
 
-Open **Maandoverzicht** onder de analyse. Standaard zie je de laatst
-afgesloten maand. Je kunt oudere maanden selecteren. Het overzicht
-gebruikt alle aanvalstypen van je eigen account en vergelijkt de hele
-maand met de vorige maand en dezelfde maand een jaar eerder.
+**Opgeslagen metingen wissen** removes a source's local history. Disabling
+storage stops new measurements while retaining existing ones. Deleting a
+source removes its local history. Recorder and backups keep their own copies
+according to their retention policies.
 
-Het overzicht toont starts, dagen, bruto en unieke duur, pijnscores en
-dekking van de detailvelden. De meest gemelde typen, factoren, symptomen,
-impact, medicatie en verlichting zijn geteld per aanval die in de maand
-begon. Per veld zie je hoeveel starts een ingevulde waarde hebben. Bij het
-openen en vernieuwen wordt het overzicht opnieuw uit het dagboek berekend.
+## Monthly trends and period comparisons
 
-## Ontwikkelen en testen
+The analysis shows the twelve months ending at the selected date, and marks
+a partial final month. The type filter also applies to the trends and
+comparisons. The selected period is compared with the same number of
+calendar days immediately before it and from the same date a year earlier.
+An ongoing period ends today. February 29 is matched to February 28 in the
+previous year.
 
-Bouw de kaart met `npm ci && npm run build` vanuit `frontend/`.
-Maak daarna lokaal het installatiepakket met `python3 scripts/package.py`.
-Het archief verschijnt in `dist/`. Draai de
-synthetische tests vanuit de projectmap met de gecontroleerde lokale
-HA-containerimage:
+The comparison shows recorded starts, days with recorded attacks, unique
+duration, and mean pain with the number of recorded scores. A period without
+records has an unknown difference. A reference period with records but zero
+starts shows only the absolute difference.
+
+## Personal monthly report
+
+From **Analyse**, open **Maandoverzicht**. It defaults to the last completed
+calendar month. The report uses all attack types from your account and
+compares that month with the previous month and the same month a year earlier.
+
+It shows starts, days, gross and unique duration, pain scores, and how
+often optional fields were filled in. Common attack types, factors, symptoms,
+impact, medication, and relief are counted per attack that began in the
+month. Reports are recalculated from the diary when opened or refreshed.
+
+## Exploratory associations
+
+From **Analyse**, choose **Verbanden bekijken** and select a linked HA source
+or a series under **CSV-import**. The analysis uses up to 366 calendar days.
+CSV series are separated by source, measurement category, and unit. The
+latest valid value per UTC hour is used and the original records remain
+available.
+
+A window uses the 24 complete UTC hours before the hour of a recorded attack
+start and needs at least 20 known values. Only the first start counts per
+local day and per cluster of starts less than 24 hours apart. Reference
+windows are within four weeks, at the same local time and weekday, in the
+same half of the selected period. They exclude a recorded attack and its
+following 24 hours. Each matched start has two or three reference windows.
+
+Medians and the middle 50% are shown with at least 20 matched starts and
+40 reference windows. The difference is also shown by time half when both
+halves have enough records. A period without a recorded attack may have
+incomplete diary coverage. The analysis is descriptive and provides no
+diagnosis or treatment advice.
+
+### Optional pattern alerts
+
+In **Verbanden bekijken → Patroonmeldingen**, select a HA source. Alerts are
+off by default and appear only in your own card. The card checks on opening
+and every 15 minutes while enabled. Quiet hours are configurable, and alerts
+are limited to one every 24 hours per account.
+
+The association must meet the coverage requirements and point in the same
+direction in both time halves, with at least five matched starts and ten
+reference windows in each half. Both the latest 24-hour median and a current
+HA reading must support that direction. The reading must be no more than
+60 minutes old, or younger if the source requires it. CSV series can be
+analyzed; alerts require a current HA source.
+
+## Development and testing
+
+Run `npm ci && npm run build` from `frontend/` to build the card. From the
+repository root, use `python3 scripts/package.py` to create the install
+archive in `dist/`. Use synthetic data for testing.
 
 ```sh
 docker run --rm --pull never --network none -v "$PWD:/app:ro" -w /app \
@@ -220,50 +244,12 @@ docker run --rm --pull never --network none -v "$PWD:/app:ro" -w /app \
   tests/ha_smoke.py
 ```
 
-De smoke-test gebruikt een tijdelijke configuratie, een lokale HTTP-server
-en twee synthetische accounts. Controleer in een browser op mobiel formaat
-de start/stop-knoppen, toetsenbordbediening, accountwissel en donkere modus.
-
-## Verkennende verbanden
-
-Open **Verbanden bekijken** en kies een gekoppelde HA-bron of een eigen
-reeks onder **CSV-import**. De analyse gebruikt maximaal 366 kalenderdagen.
-CSV-reeksen blijven gescheiden op bron, meetcategorie en eenheid. Per UTC-uur
-telt de laatste geldige CSV-waarde mee. Lege uren blijven leeg en de
-oorspronkelijke metingen blijven bewaard. Per venster worden de 24 volledige UTC-uren vóór het betreffende
-startuur vergeleken. Minstens 20 uurwaarden moeten bekend zijn. Per lokale
-dag en reeks starts met telkens minder dan 24 uur ertussen telt alleen de
-eerste start.
-
-Referentievensters liggen binnen vier weken van de start op dezelfde lokale
-weekdag en tijd, binnen dezelfde tijdhelft van de gekozen periode.
-Een referentievenster mag geen geregistreerde aanval of de 24 uur daarna
-raken. Elk gekoppeld startvenster heeft twee of drie eigen referentievensters.
-De browser toont medianen en de middelste 50% zodra er ten minste 20
-gematchte starts en 40 referentievensters zijn. Waar beide tijdhelften
-voldoende gegevens bevatten, verschijnt het verschil ook per helft.
-
-Een periode zonder geregistreerde aanval kan onvolledig zijn bijgehouden.
-De uitkomst is beschrijvend.
-
-### Optionele patroonmeldingen
-
-Schakel meldingen in onder **Verbanden bekijken → Patroonmeldingen** en
-kies een HA-bron. Meldingen staan standaard uit en verschijnen in je
-eigen kaart. De kaart controleert bij openen en daarna elke 15 minuten
-zolang de optie aan staat. Stille uren zijn instelbaar. Er verschijnt
-hoogstens één melding per account per 24 uur.
-
-Er is minimaal dezelfde datadekking nodig als voor de verkennende
-analyse. Beide tijdhelften moeten hetzelfde teken van verschil hebben,
-elk met minstens 5 gematchte starts en 10 referenties. Zowel de mediaan
-van de laatste 24 volledige uren als een verse HA-meting moet passen bij
-die richting in beide helften. De verse meting mag maximaal 60 minuten
-oud zijn, of minder als de bron zo is ingesteld. CSV-reeksen blijven
-beschikbaar voor analyse. Voor de melding is een actuele HA-bron nodig.
+The smoke test uses a temporary configuration, a local HTTP server, and
+two synthetic accounts. In the browser, check recording at mobile widths,
+keyboard navigation, account switching, and dark mode.
 
 ## Releases
 
-De release-tag volgt het versienummer uit het manifest. De broncode
-is beschikbaar onder de MIT-licentie.
-[HACS-publicatievereisten](https://www.hacs.xyz/docs/publish/start/)
+The release tag matches the version in the manifest. The source code is
+available under the MIT license.
+[HACS publishing requirements](https://www.hacs.xyz/docs/publish/start/)

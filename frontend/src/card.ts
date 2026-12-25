@@ -5,6 +5,7 @@ import "./sources";
 import "./pattern-view";
 import "./attack-wizard";
 import type { Episode } from "./attack-wizard";
+import { diaryStyles, recordings } from "./diary-layout";
 import { analysisStyles, analysisView, type Analysis } from "./analysis-view";
 import { reportView, type MonthlyReport } from "./month-report";
 
@@ -37,13 +38,20 @@ const messages: Record<string, string> = {
   unauthorized: "Meld je opnieuw aan om je dagboek te openen.",
 };
 
+const sections = [
+  ["diary", "Dagboek", "mdi:notebook-outline"],
+  ["analysis", "Analyse", "mdi:chart-line"],
+  ["data", "Gegevens", "mdi:database-outline"],
+] as const;
+type Section = typeof sections[number][0];
+
 class HeadacheInsightsCard extends LitElement {
   static properties = {
-    patternNotice: { state: true }, showingPatterns: { state: true }, showingReport: { state: true }, monthlyReport: { state: true },
+    section: { state: true }, patternNotice: { state: true }, showingPatterns: { state: true }, showingReport: { state: true }, monthlyReport: { state: true },
     data: { state: true }, editor: { state: true }, error: { state: true },
     busy: { state: true }, tick: { state: true }, importing: { state: true }, exportMessage: { state: true }, showingSources: { state: true },
   };
-  static styles = [analysisStyles, css`
+  static styles = [analysisStyles, diaryStyles, css`
     ha-card { padding: 1.25rem; }
     h2, h3 { margin: 0 0 .75rem; }
     p { margin: .55rem 0; }
@@ -65,6 +73,7 @@ class HeadacheInsightsCard extends LitElement {
   `];
 
   private current?: Hass;
+  private section: Section = "diary";
   private generation = 0;
   private timer?: ReturnType<typeof setInterval>;
   private data?: Dashboard;
@@ -120,6 +129,7 @@ class HeadacheInsightsCard extends LitElement {
   private reset() {
     this.generation++;
     this.resetPatternNotice();
+    this.section = "diary";
     this.data = undefined;
     this.editor = undefined;
     this.error = "";
@@ -355,12 +365,112 @@ class HeadacheInsightsCard extends LitElement {
       </section>`;
   }
 
+  private edit(record: Episode | "new") {
+    this.editor = record;
+    void this.updateComplete.then(() => {
+      this.renderRoot.querySelector("headache-attack-wizard")?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  private renderFilters() {
+    const period = this.period();
+    return html`<form class="row filters" ?hidden=${this.section === "data"} @submit=${this.filtersSubmit}>
+      <label>Vanaf <input type="date" name="from" required .value=${period.from}></label>
+      <label>Tot (exclusief) <input type="date" name="until" required .value=${period.until}></label>
+      <label>Type <input name="category" maxlength="300" .value=${period.category}></label>
+      <button ?disabled=${this.busy}>Filter toepassen</button>
+    </form>`;
+  }
+
+  private renderDiary(data: Dashboard) {
+    return html`<div class="panel" ?hidden=${this.section !== "diary"}>
+      <section class="feature" aria-label="Aanval registreren">
+        ${data.active.map((record) => html`<div class="active-attack">
+          <strong>Actieve aanval</strong>
+          <p>Loopt ${Math.max(0, Math.floor((this.tick / 1000 - record.start) / 60))} min</p>
+          <div class="row">
+            <button class="primary" ?disabled=${this.busy} @click=${() => this.mutate("stop",
+              { episode_id: record.id, version: record.version })}>Aanval stoppen</button>
+            <button ?disabled=${this.busy} @click=${() => this.edit(record)}>Details aanpassen</button>
+          </div>
+        </div>`)}
+        <div class="row">
+          ${data.active.length ? nothing : html`<button class="primary" ?disabled=${this.busy}
+            @click=${() => this.mutate("start")}>Start hoofdpijnaanval</button>`}
+          <button ?disabled=${this.busy} @click=${() => this.edit("new")}>Aanval achteraf toevoegen</button>
+        </div>
+        ${this.editForm()}
+      </section>
+      ${recordings(data.episodes, data.stats.records ?? data.episodes.length, data.more, this.busy,
+        (record) => this.edit(record), (record) => {
+          if (window.confirm("Deze registratie verwijderen?")) void this.mutate("delete",
+            { episode_id: record.id, version: record.version });
+        }, () => this.load(true))}
+    </div>`;
+  }
+
+  private renderAnalysis(data: Dashboard, generation: number) {
+    return html`<div class="panel" ?hidden=${this.section !== "analysis"}>
+      <div class="feature">${this.stats(data.stats)}</div>
+      ${data.analysis ? html`<div class="feature panel">${analysisView(data.analysis)}</div>` : nothing}
+      <section class="feature">
+        <h3>Verkennende verbanden</h3>
+        <button aria-expanded=${this.showingPatterns} @click=${() => { this.showingPatterns = !this.showingPatterns; }}>
+          ${this.showingPatterns ? "Verbanden sluiten" : "Verbanden bekijken"}</button>
+        ${this.showingPatterns ? keyed(generation, html`<headache-insights-patterns .zone=${this.zone}
+          @pattern-alert-settings-changed=${() => { this.resetPatternNotice(); void this.checkPatternNotice(); }}
+          .request=${<T>(command: string, args: object) => generation === this.generation
+            ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}>
+        </headache-insights-patterns>`) : nothing}
+      </section>
+      <div class="feature panel">${this.reportSection()}</div>
+    </div>`;
+  }
+
+  private renderData(generation: number) {
+    return html`<div class="panel" ?hidden=${this.section !== "data"}>
+      <section class="feature">
+        <h3>Import en export</h3>
+        <div class="row">
+          <button aria-expanded=${this.importing} @click=${() => { this.importing = !this.importing; }}>
+            ${this.importing ? "CSV-import sluiten" : "CSV importeren"}</button>
+          <button ?disabled=${this.busy} @click=${this.downloadCsv}>
+            ${this.exportCursor ? "Volgend CSV-deel downloaden" : "Mijn dagboek als CSV downloaden"}
+          </button>
+        </div>
+        ${this.exportMessage ? html`<p role="status">${this.exportMessage}</p>` : nothing}
+        ${this.importing ? keyed(generation, html`<headache-csv-import .zone=${this.zone}
+          .request=${<T>(command: string, args: object) => generation === this.generation
+            ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}
+          @diary-changed=${() => { if (generation === this.generation) void this.load(); }}>
+        </headache-csv-import>`) : nothing}
+      </section>
+      <section class="feature">
+        <h3>Bronnen</h3>
+        <button aria-expanded=${this.showingSources} @click=${() => { this.showingSources = !this.showingSources; }}>
+          ${this.showingSources ? "Mijn HA-bronnen sluiten" : "Mijn HA-bronnen"}</button>
+        ${this.showingSources ? keyed(generation, html`<headache-insights-sources .states=${this.current?.states}
+          .request=${<T>(command: string, args: object) => generation === this.generation
+            ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}>
+        </headache-insights-sources>`) : nothing}
+      </section>
+      <details class="feature">
+        <summary>Privacy</summary>
+        <p>Hostbeheerders en Home Assistant-back-ups kunnen opgeslagen dagboekgegevens inzien.</p>
+        <button ?disabled=${this.busy} @click=${() => {
+          if (window.confirm("Je dagboek en persoonlijke instellingen permanent wissen?")) void this.mutate("clear");
+        }}>Mijn dagboek wissen</button>
+      </details>
+    </div>`;
+  }
+
   render() {
     const data = this.data;
-    const period = this.period();
     const generation = this.generation;
     return html`<ha-card>
-      <h2>Headache Insights</h2>
+      <header class="card-header">
+        <ha-icon icon="mdi:notebook-outline" aria-hidden="true"></ha-icon><h2>Headache Insights</h2>
+      </header>
       ${this.patternNotice ? html`<aside class="metric" role="status">
         <strong>Patroonmelding · ${this.patternNotice.category}</strong>
         <p>Een conditie die in je eerdere registraties vaker voorkwam is gemeten.
@@ -372,74 +482,21 @@ class HeadacheInsightsCard extends LitElement {
       </aside>` : nothing}
       ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
       ${this.busy ? html`<p role="status">Bezig…</p>` : nothing}
-      ${!data ? html`<button ?disabled=${this.busy} @click=${() => this.load()}>Dagboek laden</button>` : html`
-        ${data.active.map((record) => html`<p>Actieve aanval · ${Math.max(0, Math.floor((this.tick / 1000 - record.start) / 60))} min</p>
-          <div class="row"><button class="primary" ?disabled=${this.busy} @click=${() => this.mutate("stop",
-            { episode_id: record.id, version: record.version })}>Aanval stoppen</button>
-          <button @click=${() => { this.editor = record; }}>Details aanpassen</button></div>`)}
-        <div class="row">
-          ${data.active.length ? nothing : html`<button class="primary" ?disabled=${this.busy}
-            @click=${() => this.mutate("start")}>Start hoofdpijnaanval</button>`}
-          <button @click=${() => { this.editor = "new"; }}>Aanval achteraf toevoegen</button>
-        </div>
-        ${this.editForm()}
-        <section><form class="row" @submit=${this.filtersSubmit}>
-          <label>Vanaf <input type="date" name="from" required .value=${period.from}></label>
-          <label>Tot (exclusief) <input type="date" name="until" required .value=${period.until}></label>
-          <label>Type <input name="category" maxlength="300" .value=${period.category}></label>
-          <button ?disabled=${this.busy}>Toepassen / vernieuwen</button>
-        </form></section>
-        ${this.stats(data.stats)}
-        ${data.analysis ? analysisView(data.analysis) : nothing}
-        <section>
-          <h3>Verkennende verbanden</h3>
-          <button aria-expanded=${this.showingPatterns} @click=${() => { this.showingPatterns = !this.showingPatterns; }}>
-            ${this.showingPatterns ? "Verbanden sluiten" : "Verbanden bekijken"}</button>
-          ${this.showingPatterns ? keyed(generation, html`<headache-insights-patterns .zone=${this.zone}
-            @pattern-alert-settings-changed=${() => { this.resetPatternNotice(); void this.checkPatternNotice(); }}
-            .request=${<T>(command: string, args: object) => generation === this.generation
-              ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}>
-          </headache-insights-patterns>`) : nothing}
-        </section>
-        ${this.reportSection()}
-        <section><h3>Registraties</h3>
-          ${data.episodes.map((record) => html`<article>
-            <strong>${stamp(record.start)}</strong>
-            <p>${record.category || "Type onbekend"} · ${record.pain ?? "Pijnscore onbekend"}
-              · ${record.status === "active" ? "Actief" : record.end == null ? "Duur onbekend" : stamp(record.end)}</p>
-            <div class="row"><button @click=${() => { this.editor = record; }}>Aanpassen</button>
-              <button ?disabled=${this.busy} @click=${() => {
-                if (window.confirm("Deze registratie verwijderen?")) void this.mutate("delete",
-                  { episode_id: record.id, version: record.version });
-              }}>Verwijderen</button></div>
-          </article>`)}
-          ${data.more ? html`<button ?disabled=${this.busy} @click=${() => this.load(true)}>Meer registraties</button>` : nothing}
-        </section>
-        <button aria-expanded=${this.importing} @click=${() => { this.importing = !this.importing; }}>
-          ${this.importing ? "CSV-import sluiten" : "CSV importeren"}</button>
-        ${this.importing ? keyed(generation, html`<headache-csv-import .zone=${this.zone}
-          .request=${<T>(command: string, args: object) => generation === this.generation
-            ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}
-          @diary-changed=${() => { if (generation === this.generation) void this.load(); }}>
-        </headache-csv-import>`) : nothing}
-        <button aria-expanded=${this.showingSources} @click=${() => { this.showingSources = !this.showingSources; }}>
-          ${this.showingSources ? "Mijn HA-bronnen sluiten" : "Mijn HA-bronnen"}</button>
-        ${this.showingSources ? keyed(generation, html`<headache-insights-sources .states=${this.current?.states}
-          .request=${<T>(command: string, args: object) => generation === this.generation
-            ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}>
-        </headache-insights-sources>`) : nothing}
-        <details><summary>Privacy</summary>
-          <p>Hostbeheerders en Home Assistant-back-ups kunnen opgeslagen dagboekgegevens inzien.</p>
-          <button ?disabled=${this.busy} @click=${this.downloadCsv}>
-            ${this.exportCursor ? "Volgend CSV-deel downloaden" : "Mijn dagboek als CSV downloaden"}
-          </button>
-          ${this.exportMessage ? html`<p role="status">${this.exportMessage}</p>` : nothing}
-          <button ?disabled=${this.busy} @click=${() => {
-            if (window.confirm("Je dagboek en persoonlijke instellingen permanent wissen?")) void this.mutate("clear");
-          }}>Mijn dagboek wissen</button>
-        </details>`}
+      ${data ? html`
+        <nav class="sections" aria-label="Kaartonderdelen">
+          ${sections.map(([key, title, icon]) => html`
+            <button aria-pressed=${this.section === key} @click=${() => { this.section = key; }}>
+              <ha-icon icon=${icon} aria-hidden="true"></ha-icon>${title}
+            </button>`)}
+        </nav>
+        ${this.renderFilters()}
+        ${this.renderDiary(data)}
+        ${this.renderAnalysis(data, generation)}
+        ${this.renderData(generation)}
+      ` : html`<button ?disabled=${this.busy} @click=${() => this.load()}>Dagboek laden</button>`}
     </ha-card>`;
   }
+
 }
 
 customElements.define("headache-insights-card", HeadacheInsightsCard);
