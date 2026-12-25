@@ -18,7 +18,7 @@ de losse HACS-integratie ten gunste van Marketplace.
 Open de [repository in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mariobrosch&repository=headache-insights&category=integration)
 en voeg die toe als aangepaste repository. Voor installatie vanuit een
 aangepaste repository vraagt Marketplace om een gekoppeld GitHub-account.
-Installeer versie 0.1.0, voeg de integratie toe via **Instellingen → Apparaten en diensten**
+Installeer de nieuwste versie, voeg de integratie toe via **Instellingen → Apparaten en diensten**
 en voeg de dashboardresource toe zoals hieronder beschreven.
 
 ### Lokaal installatiepakket

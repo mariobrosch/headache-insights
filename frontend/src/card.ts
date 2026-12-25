@@ -3,6 +3,8 @@ import { keyed } from "lit/directives/keyed.js";
 import "./csv-import";
 import "./sources";
 import "./pattern-view";
+import "./attack-wizard";
+import type { Episode } from "./attack-wizard";
 import { analysisStyles, analysisView, type Analysis } from "./analysis-view";
 import { reportView, type MonthlyReport } from "./month-report";
 
@@ -12,16 +14,6 @@ interface Hass {
   states?: Readonly<Record<string, object>>;
   callWS<T>(message: object): Promise<T>;
 }
-const fields = {
-  category: "Zelfgerapporteerd type", location: "Pijnlocatie", symptoms: "Symptomen",
-  prodrome: "Voorafgaande verschijnselen", factors: "Vermoedelijke factoren",
-  impact: "Activiteit of impact", medication: "Gemelde medicatie",
-  relief: "Ervaren verlichting", notes: "Notitie",
-} as const;
-type Episode = Record<keyof typeof fields, string> & {
-  id: string; version: number; start: number; end: number | null;
-  pain: number | null; status: "active" | "closed" | "unknown";
-};
 interface PatternNotice { category: string; direction: "higher" | "lower"; cases: number; references: number }
 interface Dashboard {
   episodes: Episode[];
@@ -33,10 +25,6 @@ interface Dashboard {
 const dateKey = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000)
   .toISOString().slice(0, 10);
 const stamp = (value: number) => new Date(value * 1000).toLocaleString();
-const wallTime = (value: number) => {
-  const date = new Date(value * 1000);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 23);
-};
 const messages: Record<string, string> = {
   invalid_interval: "Controleer de tijden. Het einde mag niet vóór de start of in de toekomst liggen.",
   ambiguous_local_time: "Deze lokale tijd is dubbelzinnig of bestaat niet door de klokwisseling. Gebruik een ISO-tijd met expliciete UTC-offset.",
@@ -319,48 +307,17 @@ class HeadacheInsightsCard extends LitElement {
     });
   }
 
-  private save(event: SubmitEvent) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget as HTMLFormElement);
-    const start = String(form.get("start")).trim();
-    const end = String(form.get("end") ?? "").trim();
-    const editing = this.editor === "new" ? undefined : this.editor;
-    const pain = form.get("pain");
-    const episode = {
-      start: editing && start === wallTime(editing.start) ? new Date(editing.start * 1000).toISOString() : start,
-      ...(end ? { end: editing?.end != null && end === wallTime(editing.end) ?
-        new Date(editing.end * 1000).toISOString() : end } : {}),
-      status: editing?.status === "active" ? "active" : end ? "closed" : "unknown",
-      pain: pain === "" ? null : Number(pain),
-      ...Object.fromEntries(Object.keys(fields).map((field) => [field, form.get(field)])),
-    };
-    void this.mutate(editing ? "edit" : "add", {
-      episode, ...(editing ? { episode_id: editing.id, version: editing.version } : {}),
-    });
-  }
-
   private editForm() {
     if (!this.editor) return nothing;
     const existing = this.editor === "new" ? undefined : this.editor;
-    return html`<section>
-      <h3>${existing ? "Aanval aanpassen" : "Aanval achteraf toevoegen"}</h3>
-      <form @submit=${this.save}>
-        <p class="muted">Lokale tijd (${this.zone}). Formaat: 2026-02-01T10:30. Bij een klokwisseling kun je een UTC-offset toevoegen.</p>
-        <div class="grid">
-          <label>Start <input name="start" required maxlength="40" .value=${existing ? wallTime(existing.start) : ""}></label>
-          ${existing?.status === "active" ? nothing : html`
-            <label>Einde (optioneel) <input name="end" maxlength="40"
-              .value=${existing?.end != null ? wallTime(existing.end) : ""}></label>`}
-          <label>Pijnscore (optioneel) <input name="pain" type="number" step="any" min="0" max="10"
-            .value=${existing?.pain?.toString() ?? ""}></label>
-          ${Object.entries(fields).map(([field, label]) => html`
-            <label>${label}<textarea name=${field} rows="2" maxlength=${field === "notes" ? 4000 : 300}
-              .value=${existing?.[field as keyof typeof fields] ?? ""}></textarea></label>`)}
-        </div>
-        <div class="row"><button class="primary" ?disabled=${this.busy}>Opslaan</button>
-          <button type="button" @click=${() => { this.editor = undefined; }}>Annuleren</button></div>
-      </form>
-    </section>`;
+    const recent = [...new Set((this.data?.episodes ?? []).flatMap((episode) =>
+      episode.medication.split(/[,\n]/).map((item) => item.trim()).filter(Boolean)))];
+    return keyed(existing?.id ?? "new", html`<headache-attack-wizard
+      .episode=${existing} .recent=${recent} .busy=${this.busy}
+      @attack-save=${(event: CustomEvent<{action: string; args: object}>) =>
+        this.mutate(event.detail.action, event.detail.args)}
+      @attack-cancel=${() => { this.editor = undefined; }}>
+    </headache-attack-wizard>`);
   }
 
   private filtersSubmit(event: SubmitEvent) {
