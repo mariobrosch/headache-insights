@@ -1,5 +1,6 @@
 """Private live source mapping using Home Assistant entity permissions."""
 
+from bisect import bisect_left
 from datetime import date, datetime, timedelta, timezone
 from math import ceil, floor
 from time import time
@@ -15,7 +16,7 @@ from .. import DOMAIN
 from .. import pattern_alerts
 from ..analytics import midnight
 from ..models import DiaryError, local_zone
-from ..patterns import DAY, calculate
+from ..patterns import DAY, MIN_CASES, calculate
 from ..websocket import authenticated_user
 from . import config, history
 from .recorder import fetch
@@ -98,6 +99,36 @@ def find_csv_patterns(repository, user_id, series_id, first, last, zone):
     return calculate(records, buckets, first, last, zone) | {
         "unit": series["unit"], "category": series["metric"], "source": series["source"],
     }
+
+
+def latest_weather_period(repository, user_id, series_ids, zone, today):
+    """Find the latest rolling year with comparable data for both CSV series."""
+    earliest = date(1900, 1, 1)
+    until = today + timedelta(days=1)
+    begin, end = midnight(earliest, zone), midnight(until, zone)
+    first, second = [history.csv_pattern_inputs(repository, user_id, series, begin, end)
+                     for series in series_ids]
+    records = first[1]
+    starts = sorted(record["start"] for record in records)
+    if len(starts) < MIN_CASES or not first[2] or not second[2]:
+        return None
+
+    earliest_end = max(earliest + timedelta(days=365),
+                       datetime.fromtimestamp(starts[MIN_CASES - 1], zone).date() + timedelta(days=1))
+    while until >= earliest_end:
+        first_day = until - timedelta(days=365)
+        begin, end = midnight(first_day, zone), midnight(until, zone)
+        if bisect_left(starts, end) - bisect_left(starts, begin) >= MIN_CASES:
+            before, after = begin - 29 * DAY, end + 29 * DAY
+            window_records = [
+                record for record in records if record["start"] < after
+                and (record["start"] >= before or record["end"] is not None and record["end"] > before or record["status"] == "active")
+            ]
+            if all(calculate(window_records, points, begin, end, zone)["comparison"] is not None
+                   for _, _, points in (first, second)):
+                return {"from": first_day.isoformat(), "until": until.isoformat()}
+        until -= timedelta(days=1)
+    return None
 
 
 async def patterns(hass, repository, user, msg, source=None):
@@ -211,6 +242,11 @@ async def handle(action, hass, repository, user, msg):
         return await check_alert(hass, repository, user)
     if action == "csv_pattern_series":
         return await hass.async_add_executor_job(history.csv_pattern_series, repository, user.id)
+    if action == "weather_latest_period":
+        zone = local_zone(msg.get("timezone", hass.config.time_zone))
+        return await hass.async_add_executor_job(
+            latest_weather_period, repository, user.id, msg["series_ids"], zone, datetime.now(zone).date()
+        )
     if action == "csv_patterns":
         return await patterns(hass, repository, user, msg)
     runtime = hass.data[RUNTIME_KEY]
@@ -299,6 +335,10 @@ def register(hass):
         ("history", {vol.Required("source_id"): IDENTIFIER}),
         ("patterns", PERIOD | {vol.Required("source_id"): IDENTIFIER}),
         ("csv_patterns", PERIOD | {vol.Required("series_id"): IDENTIFIER}),
+        ("weather_latest_period", {
+            vol.Required("series_ids"): vol.All([IDENTIFIER], vol.Length(min=2, max=2), vol.Unique()),
+            vol.Optional("timezone"): vol.All(str, vol.Length(max=100)),
+        }),
         ("csv_pattern_series", {}),
         ("pattern_alert_settings", {}),
         ("pattern_alert_save", {

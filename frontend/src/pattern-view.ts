@@ -39,7 +39,7 @@ class HeadachePatterns extends LitElement {
   static properties = {
     language: { state: true },
     request: { attribute: false }, zone: { attribute: false }, sources: { state: true }, csvSeries: { state: true },
-    alertSettings: { state: true }, alertMessage: { state: true }, busy: { state: true }, result: { state: true }, weather: { state: true }, weatherMode: { state: true }, error: { state: true },
+    alertSettings: { state: true }, alertMessage: { state: true }, busy: { state: true }, result: { state: true }, weather: { state: true }, weatherMode: { state: true }, start: { state: true }, end: { state: true }, periodMessage: { state: true }, error: { state: true },
   };
   static styles = css`
     form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
@@ -72,8 +72,9 @@ class HeadachePatterns extends LitElement {
   private weather: WeatherResult[] = [];
   private weatherMode = true;
   private error = "";
-  private readonly start = day(-364);
-  private readonly end = day(1);
+  private start = day(-364);
+  private end = day(1);
+  private periodMessage = "";
 
   connectedCallback() {
     super.connectedCallback();
@@ -91,6 +92,25 @@ class HeadachePatterns extends LitElement {
       this.csvSeries = csvSeries;
       this.alertSettings = settings;
       this.sources = sources.filter(({ reading }) => reading.status !== "forbidden");
+      const [pressure, temperature] = weatherMetrics.map((metric) => this.deelenSeries(metric));
+      if (pressure && temperature) {
+        try {
+          const period = await this.request!<{ from: string; until: string } | null>("sources_weather_latest_period", {
+            series_ids: [pressure.id, temperature.id], timezone: this.zone,
+          });
+          if (period) {
+            this.start = period.from;
+            this.end = period.until;
+            this.periodMessage = "Latest period with enough data for both KNMI charts selected.";
+            this.weather = await Promise.all(weatherMetrics.map((metric, index) =>
+              this.weatherResult(metric, "csv:" + [pressure.id, temperature.id][index], period)));
+          } else {
+            this.periodMessage = "No period with enough data for both KNMI charts was found.";
+          }
+        } catch {
+          this.periodMessage = "Could not select the latest KNMI period. Choose the dates manually.";
+        }
+      }
     } catch {
       this.error = t("Could not load sources.", this.language);
     } finally {
@@ -113,26 +133,34 @@ class HeadachePatterns extends LitElement {
       : "Comparison failed. Check whether you can still access the source.";
   }
 
+  private deelenSeries(metric: WeatherMetric) {
+    return this.csvSeries.find((item) => item.source === "KNMI Deelen (275)" &&
+      (metric === "Air pressure" ? item.unit === "hPa" : item.unit === "°C"));
+  }
+
+  private async weatherResult(metric: WeatherMetric, series: string, values: { from: string; until: string }): Promise<WeatherResult> {
+    if (!series) return { metric, error: "Choose or link a source for this measurement." };
+    try {
+      return { metric, result: await this.compareSeries(series, values) };
+    } catch (error) {
+      return { metric, error: this.comparisonError(error) };
+    }
+  }
+
   private async compare(event: SubmitEvent) {
     event.preventDefault();
     if (this.busy) return;
     this.busy = true;
     this.error = "";
+    this.periodMessage = "";
     this.result = undefined;
     this.weather = [];
     const form = new FormData(event.currentTarget as HTMLFormElement);
     const values = { from: String(form.get("from")), until: String(form.get("until")) };
     try {
       if (form.get("series") === "weather") {
-        this.weather = await Promise.all(weatherMetrics.map(async (metric, index): Promise<WeatherResult> => {
-          const series = String(form.get(`weather-${index}`) ?? "");
-          if (!series) return { metric, error: "Choose or link a source for this measurement." };
-          try {
-            return { metric, result: await this.compareSeries(series, values) };
-          } catch (error) {
-            return { metric, error: this.comparisonError(error) };
-          }
-        }));
+        this.weather = await Promise.all(weatherMetrics.map((metric, index) =>
+          this.weatherResult(metric, String(form.get(`weather-${index}`) ?? ""), values)));
       } else {
         this.result = await this.compareSeries(String(form.get("series")), values);
       }
@@ -250,7 +278,8 @@ class HeadachePatterns extends LitElement {
         attribute: undefined, unit: item.unit,
       })),
     ];
-    const suggested = metric && choices.find(({ attribute, unit, label }) => metric === "Air pressure"
+    const preferred = metric && this.deelenSeries(metric);
+    const suggested = preferred ? { id: "csv:" + preferred.id } : metric && choices.find(({ attribute, unit, label }) => metric === "Air pressure"
       ? attribute === "pressure" || /^(hpa|mbar|kpa|inhg)$/i.test(unit ?? "") || /luchtdruk|air pressure|barometric/i.test(label)
       : attribute === "temperature" || /buitentemperatuur|outdoor temperature/i.test(label));
     return html`${metric ? html`<option value="">${t("Choose a measurement source", this.language)}</option>` : nothing}
@@ -262,7 +291,7 @@ class HeadachePatterns extends LitElement {
       ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
       ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}
       ${this.sources.length || this.csvSeries.length ? html`<form @submit=${this.compare}>
-        <label>${t("Source", this.language)} <select name="series" required @change=${(event: Event) => {
+        <label>${t("Source", this.language)} <select name="series" required ?disabled=${this.busy} @change=${(event: Event) => {
           this.weatherMode = (event.target as HTMLSelectElement).value === "weather";
           this.result = undefined;
           this.weather = [];
@@ -272,13 +301,14 @@ class HeadachePatterns extends LitElement {
           ${this.seriesOptions()}
         </select></label>
         ${this.weatherMode ? weatherMetrics.map((metric, index) => html`
-          <label>${t(metric, this.language)} <select name=${`weather-${index}`}>
+          <label>${t(metric, this.language)} <select name=${`weather-${index}`} ?disabled=${this.busy}>
             ${this.seriesOptions(metric)}
           </select></label>`) : nothing}
-        <label>${t("Analysis from", this.language)} <input name="from" type="date" required .value=${this.start}></label>
-        <label>${t("Analysis until (exclusive)", this.language)} <input name="until" type="date" required .value=${this.end}></label>
+        <label>${t("Analysis from", this.language)} <input name="from" type="date" required ?disabled=${this.busy} .value=${this.start}></label>
+        <label>${t("Analysis until (exclusive)", this.language)} <input name="until" type="date" required ?disabled=${this.busy} .value=${this.end}></label>
         <button ?disabled=${this.busy}>${t("Compare measurements", this.language)}</button>
       </form>` : !this.busy && !this.error ? html`<p>${t("Store measurements from a Home Assistant source or import sensor measurements from CSV.", this.language)}</p>` : nothing}
+      ${this.periodMessage ? html`<p role="status">${t(this.periodMessage, this.language)}</p>` : nothing}
       ${this.weather.some(({ result }) => result?.comparison) ? html`<p class="muted">
         ${t("The dot shows the median. The bar shows the middle half of the values.", this.language)}</p>` : nothing}
       ${this.weather.map((item) => this.weatherChart(item))}
