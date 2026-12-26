@@ -1,7 +1,8 @@
 import { locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 
-interface Source { id: string; category: string; entity_id: string; reading: { status: string } }
+interface Source { id: string; category: string; entity_id: string; attribute?: string; unit?: string; reading: { status: string; unit?: string } }
 interface CsvSeries { id: string; category: string; source: string; unit: string }
 interface AlertSettings {
   enabled: boolean; source_id: string | null; zone: string; quiet_from: number; quiet_until: number;
@@ -18,6 +19,13 @@ interface Result {
   comparison: { cases: Spread; references: Spread; difference: number } | null;
   halves: { cases: number; references: number; difference: number }[] | null;
 }
+const weatherMetrics = ["Air pressure", "Outdoor temperature"] as const;
+type WeatherMetric = typeof weatherMetrics[number];
+interface WeatherResult {
+  metric: WeatherMetric;
+  result?: Result;
+  error?: string;
+}
 type Request = <T>(action: string, args: object) => Promise<T>;
 
 const day = (offset: number) => {
@@ -31,7 +39,7 @@ class HeadachePatterns extends LitElement {
   static properties = {
     language: { state: true },
     request: { attribute: false }, zone: { attribute: false }, sources: { state: true }, csvSeries: { state: true },
-    alertSettings: { state: true }, alertMessage: { state: true }, busy: { state: true }, result: { state: true }, error: { state: true },
+    alertSettings: { state: true }, alertMessage: { state: true }, busy: { state: true }, result: { state: true }, weather: { state: true }, weatherMode: { state: true }, error: { state: true },
   };
   static styles = css`
     form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
@@ -39,6 +47,17 @@ class HeadachePatterns extends LitElement {
     input, select, button { font: inherit; color: inherit; min-width: 0; max-width: 100%; padding: .55rem;
       border: 1px solid var(--divider-color); border-radius: .5rem; background: var(--card-background-color); }
     button { min-height: 44px; cursor: pointer; }
+    figure { margin: .85rem 0; padding: .8rem; border: 1px solid var(--divider-color); border-radius: .65rem; }
+    figcaption { font-weight: 600; }
+    .chart-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: .3rem .6rem; margin-block: .65rem; }
+    .chart-track { grid-column: 1 / -1; height: 1rem; position: relative; margin-inline: .35rem;
+      border-radius: .5rem; background: var(--divider-color, #8885); }
+    .range { position: absolute; top: .3rem; height: .4rem; border-radius: .2rem; background: var(--series-color); }
+    .dot { position: absolute; top: .14rem; width: .72rem; height: .72rem; border-radius: 50%;
+      transform: translateX(-50%); background: var(--series-color); outline: 1px solid var(--card-background-color, Canvas); }
+    .case { --series-color: #db7533; }
+    .reference { --series-color: #408db9; }
+    .axis { display: flex; justify-content: space-between; font-size: .85em; }
     .muted { color: var(--secondary-text-color); }
   `;
 
@@ -50,6 +69,8 @@ class HeadachePatterns extends LitElement {
   private alertSettings?: AlertSettings;
   private alertMessage = "";
   private result?: Result;
+  private weather: WeatherResult[] = [];
+  private weatherMode = true;
   private error = "";
   private readonly start = day(-364);
   private readonly end = day(1);
@@ -77,24 +98,46 @@ class HeadachePatterns extends LitElement {
     }
   }
 
+  private compareSeries(series: string, values: { from: string; until: string }) {
+    const [kind, id] = series.split(":");
+    const csv = kind === "csv";
+    return this.request!<Result>(csv ? "sources_csv_patterns" : "sources_patterns", {
+      ...values, timezone: this.zone, ...(csv ? { series_id: id } : { source_id: id }),
+    });
+  }
+
+  private comparisonError(error: unknown) {
+    const code = (error as { code?: string } | undefined)?.code;
+    return code === "patterns_mixed_units" ? "The source contains multiple units in this period."
+      : code === "invalid_period" ? "Choose a valid period of up to 366 days."
+      : "Comparison failed. Check whether you can still access the source.";
+  }
+
   private async compare(event: SubmitEvent) {
     event.preventDefault();
     if (this.busy) return;
     this.busy = true;
     this.error = "";
     this.result = undefined;
+    this.weather = [];
+    const form = new FormData(event.currentTarget as HTMLFormElement);
+    const values = { from: String(form.get("from")), until: String(form.get("until")) };
     try {
-      const { series, ...values } = Object.fromEntries(new FormData(event.currentTarget as HTMLFormElement));
-      const [kind, id] = String(series).split(":");
-      const csv = kind === "csv";
-      this.result = await this.request!<Result>(csv ? "sources_csv_patterns" : "sources_patterns", {
-        ...values, timezone: this.zone, ...(csv ? { series_id: id } : { source_id: id }),
-      });
+      if (form.get("series") === "weather") {
+        this.weather = await Promise.all(weatherMetrics.map(async (metric, index): Promise<WeatherResult> => {
+          const series = String(form.get(`weather-${index}`) ?? "");
+          if (!series) return { metric, error: "Choose or link a source for this measurement." };
+          try {
+            return { metric, result: await this.compareSeries(series, values) };
+          } catch (error) {
+            return { metric, error: this.comparisonError(error) };
+          }
+        }));
+      } else {
+        this.result = await this.compareSeries(String(form.get("series")), values);
+      }
     } catch (error) {
-      const code = (error as { code?: string }).code;
-      this.error = code === "patterns_mixed_units" ? t("The source contains multiple units in this period.", this.language)
-        : code === "invalid_period" ? t("Choose a valid period of up to 366 days.", this.language)
-        : t("Comparison failed. Check whether you can still access the source.", this.language);
+      this.error = t(this.comparisonError(error), this.language);
     } finally {
       this.busy = false;
     }
@@ -167,23 +210,78 @@ class HeadachePatterns extends LitElement {
     `;
   }
 
+  private weatherChart({ metric, result, error }: WeatherResult) {
+    const comparison = result?.comparison;
+    const number = new Intl.NumberFormat(locale(this.language), { maximumFractionDigits: 2 });
+    const display = (value: number) => `${number.format(value)} ${result?.unit ?? ""}`;
+    const points = comparison ? [comparison.cases, comparison.references] : [];
+    const lower = comparison ? Math.min(...points.map(({ q1 }) => q1)) : 0;
+    const upper = comparison ? Math.max(...points.map(({ q3 }) => q3)) : 0;
+    const position = (value: number) => upper === lower ? 50 : (value - lower) / (upper - lower) * 100;
+    return html`<figure>
+      <figcaption>${t(metric, this.language)}${result ? ` · ${result.category}` : ""}</figcaption>
+      ${error ? html`<p>${t(error, this.language)}</p>` : nothing}
+      ${result && !comparison ? html`<p>${t("Not enough data. Matched attacks: {cases}/20. Reference windows: {references}/40.",
+        this.language, { cases: result.cases, references: result.references })}</p>` : nothing}
+      ${comparison ? html`
+        ${points.map((point, index) => html`<div class="chart-row ${index ? "reference" : "case"}">
+          <span>${t(index ? "Comparable moments" : "Before attacks", this.language)}</span>
+          <strong>${display(point.median)}</strong>
+          <div class="chart-track" aria-hidden="true">
+            <span class="range" style=${styleMap({ left: `${position(point.q1)}%`, width: `${position(point.q3) - position(point.q1)}%` })}></span>
+            <span class="dot" style=${styleMap({ left: `${position(point.median)}%` })}></span>
+          </div>
+          <small class="muted">${t("middle 50%:", this.language)} ${display(point.q1)} – ${display(point.q3)}</small>
+        </div>`)}
+        ${lower !== upper ? html`<div class="axis muted" aria-hidden="true"><span>${display(lower)}</span><span>${display(upper)}</span></div>` : nothing}
+        <p>${t("Difference between medians:", this.language)} <strong>${display(comparison.difference)}</strong></p>
+      ` : nothing}
+    </figure>`;
+  }
+
+  private seriesOptions(metric?: WeatherMetric) {
+    const choices = [
+      ...this.sources.map((item) => ({
+        id: "ha:" + item.id, label: `${item.category} · ${item.entity_id}`,
+        attribute: item.attribute, unit: item.unit || item.reading.unit,
+      })),
+      ...this.csvSeries.map((item) => ({
+        id: "csv:" + item.id, label: `${item.category} · ${item.source} · ${item.unit}`,
+        attribute: undefined, unit: item.unit,
+      })),
+    ];
+    const suggested = metric && choices.find(({ attribute, unit, label }) => metric === "Air pressure"
+      ? attribute === "pressure" || /^(hpa|mbar|kpa|inhg)$/i.test(unit ?? "") || /luchtdruk|air pressure|barometric/i.test(label)
+      : attribute === "temperature" || /buitentemperatuur|outdoor temperature/i.test(label));
+    return html`${metric ? html`<option value="">${t("Choose a measurement source", this.language)}</option>` : nothing}
+      ${choices.map(({ id, label }) => html`<option value=${id} .selected=${Boolean(suggested && suggested.id === id)}>${label}</option>`)}`;
+  }
+
   render() {
     return html`<p class="muted">${t("For each source, compare the median over the 24 full hours before the start hour with reference windows at the same local time and weekday. Each window requires at least 20 hourly values.", this.language)}</p>
       ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
       ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}
       ${this.sources.length || this.csvSeries.length ? html`<form @submit=${this.compare}>
-        <label>${t("Source", this.language)} <select name="series" required>
-          ${this.sources.length ? html`<optgroup label="Home Assistant">
-            ${this.sources.map((item) => html`<option value=${"ha:" + item.id}>${item.category} · ${item.entity_id}</option>`)}
-          </optgroup>` : nothing}
-          ${this.csvSeries.length ? html`<optgroup label=${t("CSV import", this.language)}>
-            ${this.csvSeries.map((item) => html`<option value=${"csv:" + item.id}>${item.category} · ${item.source} · ${item.unit}</option>`)}
-          </optgroup>` : nothing}
+        <label>${t("Source", this.language)} <select name="series" required @change=${(event: Event) => {
+          this.weatherMode = (event.target as HTMLSelectElement).value === "weather";
+          this.result = undefined;
+          this.weather = [];
+          this.error = "";
+        }}>
+          <option value="weather">${t("Weather comparison", this.language)}</option>
+          ${this.seriesOptions()}
         </select></label>
+        ${this.weatherMode ? weatherMetrics.map((metric, index) => html`
+          <label>${t(metric, this.language)} <select name=${`weather-${index}`}>
+            ${this.seriesOptions(metric)}
+          </select></label>`) : nothing}
         <label>${t("Analysis from", this.language)} <input name="from" type="date" required .value=${this.start}></label>
         <label>${t("Analysis until (exclusive)", this.language)} <input name="until" type="date" required .value=${this.end}></label>
         <button ?disabled=${this.busy}>${t("Compare measurements", this.language)}</button>
       </form>` : !this.busy && !this.error ? html`<p>${t("Store measurements from a Home Assistant source or import sensor measurements from CSV.", this.language)}</p>` : nothing}
+      ${this.weather.some(({ result }) => result?.comparison) ? html`<p class="muted">
+        ${t("The dot shows the median. The bar shows the middle half of the values.", this.language)}</p>` : nothing}
+      ${this.weather.map((item) => this.weatherChart(item))}
       ${this.result ? this.summary(this.result) : nothing}
       ${this.alertSettings ? this.alerts(this.alertSettings) : nothing}
       <p class="muted">${t("Reference windows contain no recorded attack. The diary may be incomplete. Comparing more sources increases the chance of coincidental associations.", this.language)}</p>
