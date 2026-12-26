@@ -94,13 +94,20 @@ class HeadacheSources extends LitElement {
     p { margin: .45rem 0; }
     fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
     .stack { display: grid; gap: .85rem; }
-    .panel, article { border: 1px solid var(--divider-color); border-radius: .75rem;
-      padding: .85rem; min-width: 0; overflow-wrap: anywhere; }
+    .source-list { list-style: none; margin: 0; padding: 0; }
+    .source-list li { display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: .55rem 1rem; padding: .65rem 0; border-top: 1px solid var(--divider-color); }
+    .source-list li > div { min-width: 0; overflow-wrap: anywhere; }
+    .source-list p { margin: .2rem 0 0; }
+    dialog { box-sizing: border-box; width: min(36rem, calc(100vw - 2rem)); max-height: 85dvh;
+      overflow: auto; padding: clamp(.85rem, 3vw, 1.4rem); border: 1px solid var(--divider-color);
+      border-radius: 1rem; background: var(--card-background-color, Canvas);
+      color: var(--primary-text-color, CanvasText); box-shadow: 0 1rem 3rem #0005; }
+    dialog::backdrop { background: #0007; }
     .heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
     .primary { background: var(--primary-color); color: var(--text-primary-color, #fff); }
     .results { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
     .results button { width: 100%; text-align: start; }
-    .actions { margin-top: .65rem; }
     details > summary { cursor: pointer; padding-block: .4rem; }
     details > .grid, details > .row { margin-top: .6rem; }
     .history-list { max-height: 16rem; overflow: auto; }
@@ -144,6 +151,22 @@ class HeadacheSources extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     void this.run(() => this.reload());
+  }
+
+  protected updated() {
+    const dialog = this.renderRoot.querySelector<HTMLDialogElement>("dialog");
+    if (!dialog || !this.isConnected) return;
+    if ((this.draft || this.configs.some(({ id }) => id === this.historySource)) && !dialog.open) {
+      dialog.showModal();
+    } else if (!this.draft && !this.configs.some(({ id }) => id === this.historySource) && dialog.open) {
+      dialog.close();
+    }
+  }
+
+  private dismissDialog() {
+    this.draft = undefined;
+    this.current = undefined;
+    this.closeHistory();
   }
 
   disconnectedCallback() {
@@ -310,10 +333,10 @@ class HeadacheSources extends LitElement {
 
   private historyPanel(source: Config) {
     const snapshot = this.history;
-    return html`<section class="panel stack">
+    return html`<section class="stack">
       <header class="heading">
         <h4>${t("Stored measurements ·", this.language)} ${source.category}</h4>
-        <button @click=${this.closeHistory}>${t("Close history", this.language)}</button>
+        <button @click=${this.dismissDialog}>${t("Close history", this.language)}</button>
       </header>
       <p class="muted">${t("The last valid Home Assistant value per UTC hour. Unknown hours remain empty.", this.language)}</p>
       ${snapshot?.groups.length ? html`<ul>
@@ -354,10 +377,10 @@ class HeadacheSources extends LitElement {
     if (draft.attribute) attributes.add(draft.attribute);
     const weatherOptions = Object.entries(weatherMeasurements).filter(([attribute]) => attributes.has(attribute));
     return html`
-      <section class="panel stack">
+      <section class="stack">
         <header class="heading">
           <h4>${draft.source_id ? t("Edit source", this.language) : t("Link source", this.language)}</h4>
-          <button @click=${() => { this.draft = undefined; this.current = undefined; }}>${t("Cancel", this.language)}</button>
+          <button @click=${this.dismissDialog}>${t("Cancel", this.language)}</button>
         </header>
         ${!draft.source_id ? html`<form class="row" @submit=${this.search}>
           <label>${t("Search by name or entity ID", this.language)} <input name="query" maxlength="160"></label>
@@ -417,39 +440,55 @@ class HeadacheSources extends LitElement {
       </section>`;
   }
 
-  render() {
-    const source = this.configs.find(({ id }) => id === this.historySource);
-    return html`<section class="stack">
+  private feedback() {
+    return html`
       ${this.error ? html`<p role="alert">${t(this.error, this.language)}</p>` : nothing}
       ${this.message ? html`<p role="status">${this.message}</p>` : nothing}
-      ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}
+      ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}`;
+  }
+
+  render() {
+    const source = this.configs.find(({ id }) => id === this.historySource);
+    const editing = this.draft || source;
+    return html`<section class="stack">
+      ${!editing ? this.feedback() : nothing}
       <fieldset class="stack" aria-label=${t("My Home Assistant sources", this.language)} ?disabled=${this.busy}>
-        ${this.draft ? this.editor(this.draft) : source ? this.historyPanel(source) : html`
-          <div class="row">
-            <button class="primary" @click=${this.addWeather}>${t("Link weather data", this.language)}</button>
-            <button @click=${() => this.edit()}>${t("Add source", this.language)}</button>
-            <button @click=${() => this.run(() => this.reload())}>${t("Refresh sources", this.language)}</button>
-          </div>
-          <details><summary>${t("How to use weather data", this.language)}</summary>
-            <p class="muted">${t("For weather analysis, link a weather measurement or a numeric weather sensor. Enable local storage for new readings, or fetch available Recorder history under View history. Then open Analysis and View associations.", this.language)}</p>
-          </details>
-          ${this.configs.length ? this.configs.map((item) => html`<article>
-            <header class="heading">
-              <h4>${item.category}</h4>
-              <span class="muted">${t(item.collect && item.enabled ? "Local storage on" : "Local storage off", this.language)}</span>
-            </header>
-            <p class="muted">${item.entity_id}${item.attribute ? ` · ${item.attribute}` : ""}</p>
-            ${this.reading(item.reading)}
-            <div class="row actions">
-              <button @click=${() => this.run(() => this.openHistory(item))}>${t("View history", this.language)}</button>
+        <div class="row">
+          <button class="primary" @click=${() => this.edit()}>${t("Add source", this.language)}</button>
+          <button @click=${this.addWeather}>${t("Link weather data", this.language)}</button>
+          <button @click=${() => this.run(() => this.reload())}>${t("Refresh sources", this.language)}</button>
+        </div>
+        ${this.configs.length ? html`<ul class="source-list">
+          ${this.configs.map((item) => html`<li>
+            <div>
+              <strong>${item.category}</strong>
+              ${item.reading.value != null ? html` · ${item.reading.value.toLocaleString(locale(this.language))} ${item.reading.unit}`
+                : html` · ${t(statuses[item.reading.status] ?? item.reading.status, this.language)}`}
+              <p class="muted">${item.entity_id}${item.attribute ? ` · ${item.attribute}` : ""}</p>
+            </div>
+            <div class="row">
               <button @click=${() => this.edit(item)}>${t("Edit source", this.language)}</button>
+              <button @click=${() => this.run(() => this.openHistory(item))}>${t("View history", this.language)}</button>
               <details><summary>${t("More actions", this.language)}</summary>
                 <button @click=${() => this.removeSource(item)}>${t("Delete source", this.language)}</button>
               </details>
             </div>
-          </article>`) : html`<p>${t("You have no linked sources yet.", this.language)}</p>`}
-        `}
+          </li>`)}
+        </ul>` : html`<p>${t("You have no linked sources yet.", this.language)}</p>`}
+        <details><summary>${t("How to use weather data", this.language)}</summary>
+          <p class="muted">${t("For weather analysis, link a weather measurement or a numeric weather sensor. Enable local storage for new readings, or fetch available Recorder history under View history. Then open Analysis and View associations.", this.language)}</p>
+        </details>
       </fieldset>
+      <dialog aria-label=${t(source ? "View history" : this.draft?.source_id ? "Edit source" : "Link source", this.language)}
+        @cancel=${(event: Event) => {
+          event.preventDefault();
+          if (!this.busy) this.dismissDialog();
+        }}>
+        ${editing ? html`${this.feedback()}
+          <fieldset ?disabled=${this.busy}>
+            ${this.draft ? this.editor(this.draft) : source ? this.historyPanel(source) : nothing}
+          </fieldset>` : nothing}
+      </dialog>
     </section>`;
   }
 }
