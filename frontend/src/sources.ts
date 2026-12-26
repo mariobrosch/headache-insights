@@ -1,3 +1,4 @@
+import { locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 
@@ -45,34 +46,37 @@ function localDate(offset: number) {
   day.setDate(day.getDate() + offset);
   return new Date(day.getTime() - day.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
-const stamp = (seconds: number) => new Date(seconds * 1000).toLocaleString();
+const stamp = (seconds: number, language: Language) => new Date(seconds * 1000).toLocaleString(locale(language));
 
 const blank = (): Mapping => ({
   entity_id: "", attribute: "", category: "", unit: "", stale_minutes: 180, enabled: true, collect: false,
 });
 const statuses: Record<string, string> = {
-  ok: "Beschikbaar", missing: "Geen actuele waarde", unavailable: "Niet beschikbaar",
-  unknown: "Onbekende waarde", non_numeric: "Geen numerieke waarde", stale: "Verouderd",
-  unit_mismatch: "Eenheid gewijzigd of wijkt af", forbidden: "Leesrecht ontbreekt", disabled: "Uitgeschakeld",
+  ok: "Available", missing: "No current value", unavailable: "Unavailable",
+  unknown: "Unknown value", non_numeric: "Non-numeric value", stale: "Stale",
+  unit_mismatch: "Unit changed or does not match", forbidden: "Read access missing", disabled: "Disabled",
 };
 const errors: Record<string, string> = {
-  source_forbidden: "Je hebt geen leesrecht voor deze entiteit.",
-  source_non_numeric: "Kies een numerieke sensorwaarde of een numeriek attribuut.",
-  source_unit_mismatch: "De opgegeven eenheid komt niet overeen met de gemelde eenheid.",
-  source_duplicate: "Deze entiteit en dit veld zijn al aan dezelfde categorie gekoppeld.",
-  source_missing: "Deze entiteit staat niet meer in Home Assistant. Kies een beschikbare entiteit.",
-  source_limit: "Je kunt maximaal 32 bronnen koppelen.",
-  history_disabled: "Schakel de bron in om Recorder-historie op te halen.",
-  history_recorder_unavailable: "Recorder is uitgeschakeld, nog niet klaar of tijdelijk onbereikbaar.",
-  history_period: "Kies een geldige periode van maximaal 31 dagen.",
-  history_source_changed: "De bron is intussen gewijzigd. Open de historie opnieuw.",
-  history_busy: "Er loopt al een Recorder-import voor jouw account.",
-  history_too_many_rows: "Deze periode heeft te veel Recorder-rijen. Kies een kortere periode.",
-  not_found: "Deze bron bestaat niet meer. Vernieuw het overzicht.",
+  source_forbidden: "You do not have read access to this entity.",
+  source_non_numeric: "Choose a numeric sensor value or attribute.",
+  source_unit_mismatch: "The specified unit does not match the reported unit.",
+  source_duplicate: "This entity and field are already linked to the same category.",
+  source_missing: "This entity is no longer in Home Assistant. Choose an available entity.",
+  source_limit: "You can link up to 32 sources.",
+  history_disabled: "Enable the source to fetch Recorder history.",
+  history_recorder_unavailable: "Recorder is disabled, starting or temporarily unavailable.",
+  history_period: "Choose a valid period of up to 31 days.",
+  history_source_changed: "The source has changed. Open the history again.",
+  history_busy: "A Recorder import is already running for your account.",
+  history_too_many_rows: "This period contains too many Recorder rows. Choose a shorter period.",
+  not_found: "This source no longer exists. Refresh the list.",
 };
 
 class HeadacheSources extends LitElement {
+  language: Language = "en";
+
   static properties = {
+    language: { state: true },
     request: { attribute: false }, states: { attribute: false, noAccessor: true },
     configs: { state: true }, draft: { state: true }, busy: { state: true },
     error: { state: true }, message: { state: true }, entities: { state: true },
@@ -141,7 +145,7 @@ class HeadacheSources extends LitElement {
     try {
       await task();
     } catch (error) {
-      this.error = errors[(error as { code?: string }).code ?? ""] ?? "De bronactie kon niet worden uitgevoerd.";
+      this.error = errors[(error as { code?: string }).code ?? ""] ?? t("The source action failed.", this.language);
     } finally {
       this.busy = false;
     }
@@ -195,7 +199,7 @@ class HeadacheSources extends LitElement {
       const result = await this.send<{ entities: Entity[]; more: boolean }>("search", { query });
       this.entities = result.entities;
       this.more = result.more;
-      if (!result.entities.length) this.message = "Geen leesbare entiteiten gevonden.";
+      if (!result.entities.length) this.message = t("No readable entities found.", this.language);
     });
   }
 
@@ -219,12 +223,12 @@ class HeadacheSources extends LitElement {
       this.draft = undefined;
       this.current = undefined;
       await this.reload();
-      this.message = "Bronkoppeling opgeslagen.";
+      this.message = t("Source link saved.", this.language);
     });
   }
 
   private removeSource(source: Config) {
-    if (!window.confirm("Deze bronkoppeling en de lokaal opgeslagen metingen verwijderen?")) return;
+    if (!window.confirm(t("Delete this source link and its locally stored measurements?", this.language))) return;
     void this.run(async () => {
       await this.send("delete", { source_id: source.id });
       if (this.draft?.source_id === source.id) this.draft = undefined;
@@ -233,7 +237,7 @@ class HeadacheSources extends LitElement {
         this.history = undefined;
       }
       await this.reload();
-      this.message = "Bronkoppeling verwijderd.";
+      this.message = t("Source link deleted.", this.language);
     });
   }
 
@@ -248,57 +252,59 @@ class HeadacheSources extends LitElement {
     const form = new FormData(event.currentTarget as HTMLFormElement);
     const start = new Date(`${form.get("start")}T00:00`).getTime() / 1000;
     const end = new Date(`${form.get("end")}T00:00`).getTime() / 1000;
-    if (!window.confirm("Beschikbare Recorder-historie voor deze bron lokaal opslaan?")) return;
+    if (!window.confirm(t("Store available Recorder history for this source locally?", this.language))) return;
     void this.run(async () => {
       const result = await this.send<Backfill>("backfill", { source_id: source.id, start, end, confirmed: true });
       await this.openHistory(source);
-      this.message = `${result.saved} uurwaarden toegevoegd of bijgewerkt. Recorder leverde geldige waarden voor ${result.available_buckets} van ${result.requested_buckets} uurvakken. ${result.skipped} onbruikbare rijen overgeslagen.`;
+      this.message = t("{saved} hourly values added or updated. Recorder supplied valid values for {available} of {total} hourly slots. {skipped} unusable rows were skipped.", this.language, {
+        saved: result.saved, available: result.available_buckets, total: result.requested_buckets, skipped: result.skipped,
+      });
     });
   }
 
   private clearHistory(source: Config) {
-    if (!window.confirm("Alle lokaal opgeslagen metingen van deze koppeling verwijderen?")) return;
+    if (!window.confirm(t("Delete all locally stored measurements for this source?", this.language))) return;
     void this.run(async () => {
       await this.send("history_clear", { source_id: source.id, confirmed: true });
       this.history = undefined;
       if (source.reading.status !== "forbidden") await this.openHistory(source);
-      this.message = "De lokaal opgeslagen metingen zijn verwijderd.";
+      this.message = t("Locally stored measurements were deleted.", this.language);
     });
   }
 
   private historyPanel(source: Config) {
     const snapshot = this.history;
     return html`<section>
-      <h4>Opgeslagen metingen · ${source.category}</h4>
-      <p class="muted">De laatste geldige HA-waarde per UTC-uur. Onbekende uren blijven leeg.</p>
+      <h4>${t("Stored measurements ·", this.language)} ${source.category}</h4>
+      <p class="muted">${t("The last valid Home Assistant value per UTC hour. Unknown hours remain empty.", this.language)}</p>
       ${snapshot?.groups.length ? html`<ul>
         ${snapshot.groups.map((group) => html`<li>${group.category} · ${group.entity_id}${group.attribute ? ` · ${group.attribute}` : ""}
-          · ${group.unit || "eenheid onbekend"} · ${group.buckets} uurwaarden · ${stamp(group.first)} tot ${stamp(group.last)}</li>`)}
+          · ${group.unit || t("unknown unit", this.language)} · ${group.buckets} ${t("hourly values ·", this.language)} ${stamp(group.first, this.language)} ${t("to", this.language)} ${stamp(group.last, this.language)}</li>`)}
       </ul>
-      <details><summary>Laatste ${snapshot.rows.length} uurwaarden</summary><ul>
-        ${snapshot.rows.map((row) => html`<li>${stamp(row.reported_at)} · ${row.category} · ${row.value.toLocaleString()}
-          ${row.unit} · ${row.provenance === "live" ? "Live via HA" : "Uit Recorder"}</li>`)}
-      </ul></details>` : snapshot ? html`<p>Voor deze bron zijn geen leesbare metingen opgeslagen.</p>` : nothing}
+      <details><summary>${t("Latest", this.language)} ${snapshot.rows.length} ${t("hourly values", this.language)}</summary><ul>
+        ${snapshot.rows.map((row) => html`<li>${stamp(row.reported_at, this.language)} · ${row.category} · ${row.value.toLocaleString(locale(this.language))}
+          ${row.unit} · ${row.provenance === "live" ? t("Live via Home Assistant", this.language) : t("From Recorder", this.language)}</li>`)}
+      </ul></details>` : snapshot ? html`<p>${t("No readable measurements are stored for this source.", this.language)}</p>` : nothing}
       ${source.enabled && source.reading.status !== "forbidden" ? html`
         <form class="row" @submit=${(event: SubmitEvent) => this.backfill(event, source)}>
-          <label>Recorder vanaf <input name="start" type="date" required .value=${localDate(-7)}></label>
-          <label>Recorder tot (exclusief) <input name="end" type="date" required .value=${localDate(1)}></label>
-          <button>Recorder-historie ophalen</button>
+          <label>${t("Recorder from", this.language)} <input name="start" type="date" required .value=${localDate(-7)}></label>
+          <label>${t("Recorder until (exclusive)", this.language)} <input name="end" type="date" required .value=${localDate(1)}></label>
+          <button>${t("Fetch Recorder history", this.language)}</button>
         </form>` : nothing}
       <div class="row">
-        <button @click=${() => this.run(() => this.openHistory(source))}>Historie vernieuwen</button>
-        <button @click=${() => this.clearHistory(source)}>Opgeslagen metingen wissen</button>
-        <button @click=${() => { this.historySource = undefined; this.history = undefined; }}>Historie sluiten</button>
+        <button @click=${() => this.run(() => this.openHistory(source))}>${t("Refresh history", this.language)}</button>
+        <button @click=${() => this.clearHistory(source)}>${t("Erase stored measurements", this.language)}</button>
+        <button @click=${() => { this.historySource = undefined; this.history = undefined; }}>${t("Close history", this.language)}</button>
       </div>
     </section>`;
   }
 
   private reading(value: Reading) {
     return html`<p>
-      ${statuses[value.status] ?? value.status}
-      ${value.value != null ? html` · ${value.value.toLocaleString()} ${value.unit ?? "· eenheid onbekend"}` : nothing}
-      ${value.expected_unit ? html` · HA meldt ${value.unit}, ingesteld is ${value.expected_unit}` : nothing}
-      ${value.reported_at ? html` · Door HA gemeld op ${new Date(value.reported_at).toLocaleString()}` : nothing}
+      ${t(statuses[value.status] ?? value.status, this.language)}
+      ${value.value != null ? html` · ${value.value.toLocaleString(locale(this.language))} ${value.unit ?? t("· unknown unit", this.language)}` : nothing}
+      ${value.expected_unit ? html` ${t("· Home Assistant reports", this.language)} ${value.unit}${t(", configured as", this.language)} ${value.expected_unit}` : nothing}
+      ${value.reported_at ? html` ${t("· Reported by Home Assistant at", this.language)} ${new Date(value.reported_at).toLocaleString(locale(this.language))}` : nothing}
     </p>`;
   }
 
@@ -307,49 +313,49 @@ class HeadacheSources extends LitElement {
     if (draft.attribute) attributes.add(draft.attribute);
     return html`
       <section>
-        <h4>${draft.source_id ? "Bron aanpassen" : "Bron koppelen"}</h4>
+        <h4>${draft.source_id ? t("Edit source", this.language) : t("Link source", this.language)}</h4>
         <form class="row" @submit=${this.search}>
-          <label>Zoek op naam of entiteits-ID <input name="query" maxlength="160"></label>
-          <button>Entiteiten zoeken</button>
+          <label>${t("Search by name or entity ID", this.language)} <input name="query" maxlength="160"></label>
+          <button>${t("Search entities", this.language)}</button>
         </form>
         ${this.entities.length ? html`<ul>
           ${this.entities.map(({ id, name }) => html`<li><button @click=${() => this.run(() => this.selectEntity(id))}>
             ${name} <span class="muted">(${id})</span></button></li>`)}
         </ul>` : nothing}
-        ${this.more ? html`<p>Verfijn de zoekterm voor meer resultaten.</p>` : nothing}
+        ${this.more ? html`<p>${t("Refine your search to see more results.", this.language)}</p>` : nothing}
         <form @submit=${this.save}>
           <div class="grid">
-            <label>Entiteits-ID <input required maxlength="160" placeholder="sensor.voorbeeld"
+            <label>${t("Entity ID", this.language)} <input required maxlength="160" placeholder="${t("sensor.example", this.language)}"
               .value=${live(draft.entity_id)} @change=${(event: Event) => {
                 const entity_id = (event.target as HTMLInputElement).value.trim();
                 if (entity_id !== draft.entity_id) this.patch({ entity_id, attribute: "", unit: "" }, true);
               }}></label>
-            <label>Waarde of attribuut
+            <label>${t("Value or attribute", this.language)}
               <select @change=${(event: Event) => {
                 this.patch({ attribute: (event.target as HTMLSelectElement).value, unit: "" });
                 void this.run(() => this.loadPreview());
               }}>
-                <option value="" .selected=${live(!draft.attribute)}>Entiteitswaarde</option>
+                <option value="" .selected=${live(!draft.attribute)}>${t("Entity value", this.language)}</option>
                 ${Array.from(attributes, (name) => html`<option value=${name}
                   .selected=${live(name === draft.attribute)}>${name}</option>`)}
               </select>
             </label>
-            <label>Eigen meetcategorie <input required maxlength="80" placeholder="Bijvoorbeeld slaapduur"
+            <label>${t("Custom measurement category", this.language)} <input required maxlength="80" placeholder="${t("For example, sleep duration", this.language)}"
               .value=${live(draft.category)} @input=${(event: Event) => this.patch({ category: (event.target as HTMLInputElement).value })}></label>
-            <label>Eenheid (optioneel) <input maxlength="48" placeholder="Gebruik de eenheid van HA"
+            <label>${t("Unit (optional)", this.language)} <input maxlength="48" placeholder="${t("Use the Home Assistant unit", this.language)}"
               .value=${live(draft.unit)} @input=${(event: Event) => this.patch({ unit: (event.target as HTMLInputElement).value })}></label>
-            <label>Verouderd na (minuten) <input type="number" min="1" max="10080" required
+            <label>${t("Stale after (minutes)", this.language)} <input type="number" min="1" max="10080" required
               .value=${live(String(draft.stale_minutes))}
               @input=${(event: Event) => this.patch({ stale_minutes: Number((event.target as HTMLInputElement).value) })}></label>
             <label class="check"><input type="checkbox" .checked=${live(draft.enabled)}
-              @change=${(event: Event) => this.patch({ enabled: (event.target as HTMLInputElement).checked })}>Ingeschakeld</label>
+              @change=${(event: Event) => this.patch({ enabled: (event.target as HTMLInputElement).checked })}>${t("Enabled", this.language)}</label>
             <label class="check"><input type="checkbox" .checked=${live(draft.collect)}
-              @change=${(event: Event) => this.patch({ collect: (event.target as HTMLInputElement).checked })}>Nieuwe metingen lokaal bewaren</label>
+              @change=${(event: Event) => this.patch({ collect: (event.target as HTMLInputElement).checked })}>${t("Store new measurements locally", this.language)}</label>
           </div>
           <div class="row">
-            <button type="button" @click=${() => this.run(() => this.loadPreview())}>Waarde bekijken</button>
-            <button>Bron opslaan</button>
-            <button type="button" @click=${() => { this.draft = undefined; this.current = undefined; }}>Annuleren</button>
+            <button type="button" @click=${() => this.run(() => this.loadPreview())}>${t("View value", this.language)}</button>
+            <button>${t("Save source", this.language)}</button>
+            <button type="button" @click=${() => { this.draft = undefined; this.current = undefined; }}>${t("Cancel", this.language)}</button>
           </div>
           ${this.current ? this.reading(this.current.reading) : nothing}
         </form>
@@ -358,29 +364,29 @@ class HeadacheSources extends LitElement {
 
   render() {
     return html`<section>
-      <h3>Mijn HA-bronnen</h3>
-      <p class="muted">Bronnen zijn optioneel. Je ziet de actuele HA-waarde en het tijdstip waarop HA de waarde meldde.</p>
-      ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
+      <h3>${t("My Home Assistant sources", this.language)}</h3>
+      <p class="muted">${t("Sources are optional. You can see the current Home Assistant value and when it was reported.", this.language)}</p>
+      ${this.error ? html`<p role="alert">${t(this.error, this.language)}</p>` : nothing}
       ${this.message ? html`<p role="status">${this.message}</p>` : nothing}
-      ${this.busy ? html`<p role="status">Bezig…</p>` : nothing}
+      ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}
       <fieldset ?disabled=${this.busy}>
-        <legend>Bronkoppelingen</legend>
+        <legend>${t("Linked sources", this.language)}</legend>
         <div class="row">
-          <button @click=${() => this.edit()}>Bron toevoegen</button>
-          <button @click=${() => this.run(() => this.reload())}>Bronnen vernieuwen</button>
+          <button @click=${() => this.edit()}>${t("Add source", this.language)}</button>
+          <button @click=${() => this.run(() => this.reload())}>${t("Refresh sources", this.language)}</button>
         </div>
         ${this.configs.length ? this.configs.map((source) => html`<article>
           <strong>${source.category}</strong>
           <p>${source.entity_id}${source.attribute ? ` · ${source.attribute}` : ""}</p>
           ${this.reading(source.reading)}
-          <p class="muted">${source.collect && source.enabled ? "Lokale opslag aan" : "Lokale opslag uit"}</p>
+          <p class="muted">${source.collect && source.enabled ? t("Local storage on", this.language) : t("Local storage off", this.language)}</p>
           <div class="row">
-            <button @click=${() => this.edit(source)}>Bron aanpassen</button>
-            <button @click=${() => this.run(() => this.openHistory(source))}>Historie bekijken</button>
-            <button @click=${() => this.removeSource(source)}>Bron verwijderen</button>
+            <button @click=${() => this.edit(source)}>${t("Edit source", this.language)}</button>
+            <button @click=${() => this.run(() => this.openHistory(source))}>${t("View history", this.language)}</button>
+            <button @click=${() => this.removeSource(source)}>${t("Delete source", this.language)}</button>
           </div>
           ${source.id === this.historySource ? this.historyPanel(source) : nothing}
-        </article>`) : html`<p>Je hebt nog geen bronnen gekoppeld.</p>`}
+        </article>`) : html`<p>${t("You have no linked sources yet.", this.language)}</p>`}
         ${this.draft ? this.editor(this.draft) : nothing}
       </fieldset>
     </section>`;

@@ -1,3 +1,4 @@
+import { locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
 
 interface Source { id: string; category: string; entity_id: string; reading: { status: string } }
@@ -19,14 +20,16 @@ interface Result {
 }
 type Request = <T>(action: string, args: object) => Promise<T>;
 
-const format = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 });
 const day = (offset: number) => {
   const local = new Date();
   return new Date(Date.UTC(local.getFullYear(), local.getMonth(), local.getDate() + offset)).toISOString().slice(0, 10);
 };
 
 class HeadachePatterns extends LitElement {
+  language: Language = "en";
+
   static properties = {
+    language: { state: true },
     request: { attribute: false }, zone: { attribute: false }, sources: { state: true }, csvSeries: { state: true },
     alertSettings: { state: true }, alertMessage: { state: true }, busy: { state: true }, result: { state: true }, error: { state: true },
   };
@@ -68,7 +71,7 @@ class HeadachePatterns extends LitElement {
       this.alertSettings = settings;
       this.sources = sources.filter(({ reading }) => reading.status !== "forbidden");
     } catch {
-      this.error = "Bronnen konden niet worden geladen.";
+      this.error = t("Could not load sources.", this.language);
     } finally {
       this.busy = false;
     }
@@ -89,9 +92,9 @@ class HeadachePatterns extends LitElement {
       });
     } catch (error) {
       const code = (error as { code?: string }).code;
-      this.error = code === "patterns_mixed_units" ? "De bron bevat verschillende eenheden in deze periode."
-        : code === "invalid_period" ? "Kies een geldige periode van maximaal 366 dagen."
-        : "De vergelijking kon niet worden gemaakt. Controleer of je de bron nog kunt lezen.";
+      this.error = code === "patterns_mixed_units" ? t("The source contains multiple units in this period.", this.language)
+        : code === "invalid_period" ? t("Choose a valid period of up to 366 days.", this.language)
+        : t("Comparison failed. Check whether you can still access the source.", this.language);
     } finally {
       this.busy = false;
     }
@@ -113,10 +116,10 @@ class HeadachePatterns extends LitElement {
       });
       this.dispatchEvent(new Event("pattern-alert-settings-changed"));
       this.alertSettings = await this.request!<AlertSettings>("sources_pattern_alert_settings", {});
-      this.alertMessage = enabled ? "Patroonmeldingen ingeschakeld." : "Patroonmeldingen uitgeschakeld.";
+      this.alertMessage = enabled ? t("Pattern notifications enabled.", this.language) : t("Pattern notifications disabled.", this.language);
     } catch (error) {
       this.alertMessage = (error as {code?: string}).code === "alert_source_required"
-        ? "Kies een HA-bron voor patroonmeldingen." : "De meldingsinstellingen konden niet worden opgeslagen.";
+        ? t("Choose a Home Assistant source for pattern notifications.", this.language) : t("Could not save notification settings.", this.language);
     } finally {
       this.busy = false;
     }
@@ -124,68 +127,66 @@ class HeadachePatterns extends LitElement {
 
   private alerts(settings: AlertSettings) {
     return html`<section>
-      <h4>Patroonmeldingen</h4>
-      <p class="muted">Privé in deze kaart, maximaal één keer per 24 uur. Een actuele HA-bron is nodig.</p>
+      <h4>${t("Pattern notifications", this.language)}</h4>
+      <p class="muted">${t("Private to this card, at most once every 24 hours. An up-to-date Home Assistant source is required.", this.language)}</p>
       <form @submit=${this.saveAlertSettings}>
         <label><span><input type="checkbox" name="enabled" .checked=${settings.enabled}>
-          Patroonmeldingen inschakelen</span></label>
-        <label>Meldingsbron <select name="alert_source">
-          <option value="">Kies een HA-bron</option>
+          ${t("Enable pattern notifications", this.language)}</span></label>
+        <label>${t("Notification source", this.language)} <select name="alert_source">
+          <option value="">${t("Choose a Home Assistant source", this.language)}</option>
           ${this.sources.filter(({reading}) => reading.status !== "disabled").map((item) =>
             html`<option value=${item.id} .selected=${item.id === settings.source_id}>${item.category} · ${item.entity_id}</option>`)}
         </select></label>
-        <label>Stil vanaf <input name="quiet_from" type="time" required .value=${clock(settings.quiet_from)}></label>
-        <label>Stil tot <input name="quiet_until" type="time" required .value=${clock(settings.quiet_until)}></label>
-        <button ?disabled=${this.busy}>Meldingen opslaan</button>
+        <label>${t("Quiet from", this.language)} <input name="quiet_from" type="time" required .value=${clock(settings.quiet_from)}></label>
+        <label>${t("Quiet until", this.language)} <input name="quiet_until" type="time" required .value=${clock(settings.quiet_until)}></label>
+        <button ?disabled=${this.busy}>${t("Save notification settings", this.language)}</button>
       </form>
-      <p class="muted">Stille uren in ${settings.zone}. Gelijke tijden schakelen stille uren uit.</p>
+      <p class="muted">${t("Quiet hours in", this.language)} ${settings.zone}${t(". Matching times disable quiet hours.", this.language)}</p>
       ${this.alertMessage ? html`<p role="status">${this.alertMessage}</p>` : nothing}
     </section>`;
   }
 
   private summary(result: Result) {
     const comparison = result.comparison;
+    const format = new Intl.NumberFormat(locale(this.language), { maximumFractionDigits: 2 });
     const spread = (item: Spread) =>
-      `${format.format(item.median)} (middelste 50%: ${format.format(item.q1)}–${format.format(item.q3)})`;
+      `${format.format(item.median)} (${t("middle 50%:", this.language)} ${format.format(item.q1)}–${format.format(item.q3)})`;
     return html`
       <h4>${result.category}${result.source ? ` · ${result.source}` : ""}</h4>
-      <p>${result.covered} van ${result.eligible} startvensters hadden voldoende sensordekking.
-        ${result.cases} startvensters konden worden gekoppeld aan ${result.references} referentievensters.</p>
+      <p>${result.covered} ${t("of", this.language)} ${result.eligible} ${t("attack windows had sufficient sensor coverage.", this.language)}
+        ${result.cases} ${t("attack windows could be matched to", this.language)} ${result.references} ${t("reference windows.", this.language)}</p>
       ${comparison ? html`
         <ul>
-          <li>Mediaan vóór geregistreerde starts: ${spread(comparison.cases)} ${result.unit}</li>
-          <li>Mediaan in referentievensters: ${spread(comparison.references)} ${result.unit}</li>
-          <li>Verschil tussen medianen: ${format.format(comparison.difference)} ${result.unit}</li>
+          <li>${t("Median before recorded starts:", this.language)} ${spread(comparison.cases)} ${result.unit}</li>
+          <li>${t("Median in reference windows:", this.language)} ${spread(comparison.references)} ${result.unit}</li>
+          <li>${t("Difference between medians:", this.language)} ${format.format(comparison.difference)} ${result.unit}</li>
         </ul>
-        ${result.halves ? html`<p>Verschil in de eerste en tweede helft:
-          ${result.halves.map((item) => `${format.format(item.difference)} ${result.unit} (${item.cases}/${item.references})`).join(" en ")}.
-          De aantallen geven starts/referenties aan.</p>` : html`<p>Te weinig gegevens voor een vergelijking tussen beide helften.</p>`}`
-        : html`<p>Onvoldoende gegevens voor een vergelijking. Er zijn minstens 20 gematchte starts en 40 referentievensters nodig.</p>`}
+        ${result.halves ? html`<p>${t("Difference in the first and second halves:", this.language)}
+          ${result.halves.map((item) => `${format.format(item.difference)} ${result.unit} (${item.cases}/${item.references})`).join(t(" and ", this.language))}${t(". Counts are starts/reference windows.", this.language)}</p>` : html`<p>${t("Too little data to compare the two halves.", this.language)}</p>`}`
+        : html`<p>${t("Comparison requires at least 20 matched starts and 40 reference windows.", this.language)}</p>`}
     `;
   }
 
   render() {
-    return html`<p class="muted">Vergelijk per bron de mediaan van 24 volledige uren vóór het startuur met
-      referentievensters op dezelfde weekdag en lokale tijd. Per venster moeten minstens 20 uurwaarden bekend zijn.</p>
+    return html`<p class="muted">${t("For each source, compare the median over the 24 full hours before the start hour with reference windows at the same local time and weekday. Each window requires at least 20 hourly values.", this.language)}</p>
       ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
-      ${this.busy ? html`<p role="status">Bezig…</p>` : nothing}
+      ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}
       ${this.sources.length || this.csvSeries.length ? html`<form @submit=${this.compare}>
-        <label>Bron <select name="series" required>
+        <label>${t("Source", this.language)} <select name="series" required>
           ${this.sources.length ? html`<optgroup label="Home Assistant">
             ${this.sources.map((item) => html`<option value=${"ha:" + item.id}>${item.category} · ${item.entity_id}</option>`)}
           </optgroup>` : nothing}
-          ${this.csvSeries.length ? html`<optgroup label="CSV-import">
+          ${this.csvSeries.length ? html`<optgroup label=${t("CSV import", this.language)}>
             ${this.csvSeries.map((item) => html`<option value=${"csv:" + item.id}>${item.category} · ${item.source} · ${item.unit}</option>`)}
           </optgroup>` : nothing}
         </select></label>
-        <label>Analyse vanaf <input name="from" type="date" required .value=${this.start}></label>
-        <label>Analyse tot (exclusief) <input name="until" type="date" required .value=${this.end}></label>
-        <button ?disabled=${this.busy}>Vergelijk metingen</button>
-      </form>` : !this.busy && !this.error ? html`<p>Sla metingen van een HA-bron op of importeer sensormetingen uit CSV.</p>` : nothing}
+        <label>${t("Analysis from", this.language)} <input name="from" type="date" required .value=${this.start}></label>
+        <label>${t("Analysis until (exclusive)", this.language)} <input name="until" type="date" required .value=${this.end}></label>
+        <button ?disabled=${this.busy}>${t("Compare measurements", this.language)}</button>
+      </form>` : !this.busy && !this.error ? html`<p>${t("Store measurements from a Home Assistant source or import sensor measurements from CSV.", this.language)}</p>` : nothing}
       ${this.result ? this.summary(this.result) : nothing}
       ${this.alertSettings ? this.alerts(this.alertSettings) : nothing}
-      <p class="muted">Referentievensters bevatten geen geregistreerde aanval. Of het dagboek volledig is,
-        blijft onbekend. Bij het vergelijken van meerdere bronnen neemt de kans op toevallige verbanden toe.</p>
+      <p class="muted">${t("Reference windows contain no recorded attack. The diary may be incomplete. Comparing more sources increases the chance of coincidental associations.", this.language)}</p>
     `;
   }
 }

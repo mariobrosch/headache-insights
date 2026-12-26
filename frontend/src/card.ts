@@ -1,3 +1,4 @@
+import { languageFor, locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import "./csv-import";
@@ -12,6 +13,8 @@ import { reportView, type MonthlyReport } from "./month-report";
 interface Hass {
   user?: { id: string };
   connection: object;
+  language?: string;
+  locale?: { language?: string };
   states?: Readonly<Record<string, object>>;
   callWS<T>(message: object): Promise<T>;
 }
@@ -25,28 +28,31 @@ interface Dashboard {
 }
 const dateKey = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000)
   .toISOString().slice(0, 10);
-const stamp = (value: number) => new Date(value * 1000).toLocaleString();
+const stamp = (value: number, language: Language) => new Date(value * 1000).toLocaleString(locale(language));
 const messages: Record<string, string> = {
-  invalid_interval: "Controleer de tijden. Het einde mag niet vóór de start of in de toekomst liggen.",
-  ambiguous_local_time: "Deze lokale tijd is dubbelzinnig of bestaat niet door de klokwisseling. Gebruik een ISO-tijd met expliciete UTC-offset.",
-  invalid_time: "Vul een geldige datum en tijd in, bijvoorbeeld 2026-02-01T10:30.",
-  invalid_report_month: "Kies een afgesloten kalendermaand.",
-  invalid_period: "Kies een geldige periode van maximaal 366 dagen.",
-  version_conflict: "Deze aanval is inmiddels gewijzigd. Sluit het formulier en laad de gegevens opnieuw.",
-  already_active: "Er loopt al een hoofdpijnaanval.",
-  not_loaded: "Headache Insights is nog niet ingesteld of tijdelijk niet beschikbaar.",
-  unauthorized: "Meld je opnieuw aan om je dagboek te openen.",
+  invalid_interval: "Check the times. The end cannot be before the start or in the future.",
+  ambiguous_local_time: "This local time is ambiguous or does not exist due to a clock change. Use an ISO time with an explicit UTC offset.",
+  invalid_time: "Enter a valid date and time, for example 2026-02-01T10:30.",
+  invalid_report_month: "Choose a completed calendar month.",
+  invalid_period: "Choose a valid period of up to 366 days.",
+  version_conflict: "This attack has changed. Close the form and reload the data.",
+  already_active: "A headache attack is already ongoing.",
+  not_loaded: "Headache Insights has not been set up or is temporarily unavailable.",
+  unauthorized: "Sign in again to open your diary.",
 };
 
 const sections = [
-  ["diary", "Dagboek", "mdi:notebook-outline"],
-  ["analysis", "Analyse", "mdi:chart-line"],
-  ["data", "Gegevens", "mdi:database-outline"],
+  ["diary", "Diary", "mdi:notebook-outline"],
+  ["analysis", "Analysis", "mdi:chart-line"],
+  ["data", "Data", "mdi:database-outline"],
 ] as const;
 type Section = typeof sections[number][0];
 
 class HeadacheInsightsCard extends LitElement {
+  language: Language = "en";
+
   static properties = {
+    language: { state: true },
     section: { state: true }, patternNotice: { state: true }, showingPatterns: { state: true }, showingReport: { state: true }, monthlyReport: { state: true },
     data: { state: true }, editor: { state: true }, error: { state: true },
     busy: { state: true }, tick: { state: true }, importing: { state: true }, exportMessage: { state: true }, showingSources: { state: true },
@@ -104,6 +110,7 @@ class HeadacheInsightsCard extends LitElement {
     const changed = this.current?.user?.id !== value.user?.id ||
       this.current?.connection !== value.connection;
     this.current = value;
+    this.language = languageFor(value.locale?.language ?? value.language);
     if (!changed) {
       if (this.showingSources) this.requestUpdate();
       return;
@@ -230,18 +237,18 @@ class HeadacheInsightsCard extends LitElement {
   private reportSection() {
     const today = new Date();
     const latest = dateKey(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
-    return html`<section aria-label="Maandoverzicht">
-      <h3>Maandoverzicht</h3>
+    return html`<section aria-label="${t("Monthly overview", this.language)}">
+      <h3>${t("Monthly overview", this.language)}</h3>
       <button ?disabled=${this.busy} aria-expanded=${this.showingReport} @click=${this.toggleReport}>
-        ${this.showingReport ? "Maandoverzicht sluiten" : "Maandoverzicht openen"}
+        ${this.showingReport ? t("Close monthly overview", this.language) : t("Open monthly overview", this.language)}
       </button>
       ${this.showingReport ? html`
         <form class="row" @submit=${this.selectReportMonth}>
-          <label>Rapportmaand <input type="month" name="report-month" required
+          <label>${t("Report month", this.language)} <input type="month" name="report-month" required
             min="1900-01" max=${latest} .value=${this.monthlyReport?.month ?? latest}></label>
-          <button ?disabled=${this.busy}>Maand bekijken</button>
+          <button ?disabled=${this.busy}>${t("View month", this.language)}</button>
         </form>
-        ${this.monthlyReport ? reportView(this.monthlyReport) : nothing}
+        ${this.monthlyReport ? reportView(this.monthlyReport, this.language) : nothing}
       ` : nothing}
     </section>`;
   }
@@ -256,7 +263,7 @@ class HeadacheInsightsCard extends LitElement {
       await work(valid);
     } catch (error) {
       if (valid()) this.error = messages[(error as { code?: string }).code ?? ""] ??
-        "De actie kon niet worden uitgevoerd. Vernieuw het overzicht en probeer opnieuw.";
+        t("The action failed. Refresh the overview and try again.", this.language);
     } finally {
       if (valid()) this.busy = false;
     }
@@ -287,8 +294,8 @@ class HeadacheInsightsCard extends LitElement {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       this.exportCursor = result.cursor ?? undefined;
       this.exportPart = result.cursor ? this.exportPart + 1 : 1;
-      this.exportMessage = result.count === 1 ? "CSV met 1 registratie gedownload."
-        : `CSV met ${result.count} registraties gedownload.`;
+      this.exportMessage = result.count === 1 ? t("Downloaded CSV with 1 record.", this.language)
+        : t("Downloaded CSV with {count} records.", this.language, { count: result.count });
     });
   }
 
@@ -299,7 +306,7 @@ class HeadacheInsightsCard extends LitElement {
         await this.request(action, payload);
       } catch (error) {
         if ((error as { code?: string }).code !== "overlap") throw error;
-        if (!valid() || !window.confirm("Deze registratie overlapt mogelijk met een andere. Toch opslaan?")) return;
+        if (!valid() || !window.confirm(t("This record may overlap another. Save anyway?", this.language))) return;
         await this.request(action, { ...payload, allow_overlap: true });
       }
       if (!valid()) return;
@@ -322,7 +329,7 @@ class HeadacheInsightsCard extends LitElement {
     const existing = this.editor === "new" ? undefined : this.editor;
     const recent = [...new Set((this.data?.episodes ?? []).flatMap((episode) =>
       episode.medication.split(/[,\n]/).map((item) => item.trim()).filter(Boolean)))];
-    return keyed(existing?.id ?? "new", html`<headache-attack-wizard
+    return keyed(existing?.id ?? "new", html`<headache-attack-wizard .language=${this.language}
       .episode=${existing} .recent=${recent} .busy=${this.busy}
       @attack-save=${(event: CustomEvent<{action: string; args: object}>) =>
         this.mutate(event.detail.action, event.detail.args)}
@@ -343,25 +350,23 @@ class HeadacheInsightsCard extends LitElement {
   private stats(stats: Dashboard["stats"]) {
     const format = (key: string, divisor = 1, unit = "") => {
       const value = stats[key];
-      return value == null ? "Onbekend" : (value / divisor).toLocaleString(undefined, {
+      return value == null ? t("Unknown", this.language) : (value / divisor).toLocaleString(locale(this.language), {
         maximumFractionDigits: 2,
-      }) + unit;
+      }) + (unit ? " " + unit : "");
     };
     return html`
-      <section><h3>Gekozen periode</h3>
+      <section><h3>${t("Selected period", this.language)}</h3>
         ${stats.records ? html`<div class="grid">
-          <div class="metric" title="Starts vanaf het begin tot aan het einde van de periode"><strong>${stats.starts}</strong>Geregistreerde starts</div>
-          <div class="metric" title="Unieke lokale kalenderdagen met geregistreerde hoofdpijn"><strong>${stats.days}</strong>Dagen met registratie</div>
-          <div class="metric" title="Afgesloten duur binnen de periode, met overlap één keer geteld"><strong>${format("duration_unique", 3600, " uur")}</strong>Unieke duur</div>
-          <div class="metric" title="Som van afgesloten duur binnen de periode"><strong>${format("duration_gross", 3600, " uur")}</strong>Bruto duur</div>
-          <div class="metric" title="Gemiddelde en mediaan onder ingevulde pijnscores, inclusief nul"><strong>${format("pain_mean")} / ${format("pain_median")}</strong>Gem. / med. pijn (${stats.pain_n} van ${stats.starts})</div>
-          <div class="metric" title="Volledige duur van afgesloten aanvallen die in de periode begonnen"><strong>${format("duration_mean", 3600)} / ${format("duration_median", 3600)}</strong>Gem. / med. duur in uren (${stats.closed} van ${stats.starts})</div>
-        </div><p class="muted">${stats.unknown_duration} met onbekende duur · ${stats.active} actieve starts
-          ${stats.last_start != null ? html` · Laatste start: ${stamp(stats.last_start)}` : nothing}</p>`
-          : html`<p>Voor deze periode zijn er geen registraties.</p>`}
-        <p class="muted">Dagen zonder registratie kunnen onbekend zijn. Bij onbekende eindtijd telt alleen de startdag.
-          Headache Insights is een dagboek met beschrijvende statistiek. Verbanden kunnen toevallig zijn.
-          Het stelt geen diagnoses en geeft geen behandeladvies.</p>
+          <div class="metric" title="${t("Attack starts within the period", this.language)}"><strong>${stats.starts}</strong>${t("Recorded starts", this.language)}</div>
+          <div class="metric" title="${t("Distinct local calendar days with recorded headache", this.language)}"><strong>${stats.days}</strong>${t("Days with records", this.language)}</div>
+          <div class="metric" title="${t("Completed attack duration within the period, counting overlap once", this.language)}"><strong>${format("duration_unique", 3600, t("hours", this.language))}</strong>${t("Unique duration", this.language)}</div>
+          <div class="metric" title="${t("Sum of completed attack duration within the period", this.language)}"><strong>${format("duration_gross", 3600, t("hours", this.language))}</strong>${t("Total duration", this.language)}</div>
+          <div class="metric" title="${t("Mean and median of entered pain scores, including zero", this.language)}"><strong>${format("pain_mean")} / ${format("pain_median")}</strong>${t("Mean / median pain (", this.language)}${stats.pain_n} ${t("of", this.language)} ${stats.starts})</div>
+          <div class="metric" title="${t("Full duration of completed attacks that started within the period", this.language)}"><strong>${format("duration_mean", 3600)} / ${format("duration_median", 3600)}</strong>${t("Mean / median duration in hours (", this.language)}${stats.closed} ${t("of", this.language)} ${stats.starts})</div>
+        </div><p class="muted">${stats.unknown_duration} ${t("with unknown duration ·", this.language)} ${stats.active} ${t("ongoing attacks", this.language)}
+          ${stats.last_start != null ? html` ${t("· Last start:", this.language)} ${stamp(stats.last_start, this.language)}` : nothing}</p>`
+          : html`<p>${t("There are no records for this period.", this.language)}</p>`}
+        <p class="muted">${t("Days without records may be unknown. If the end time is unknown, only the start day counts. Headache Insights provides descriptive diary statistics. Associations may be coincidental. The diary does not diagnose or recommend treatment.", this.language)}</p>
       </section>`;
   }
 
@@ -375,49 +380,49 @@ class HeadacheInsightsCard extends LitElement {
   private renderFilters() {
     const period = this.period();
     return html`<form class="row filters" ?hidden=${this.section === "data"} @submit=${this.filtersSubmit}>
-      <label>Vanaf <input type="date" name="from" required .value=${period.from}></label>
-      <label>Tot (exclusief) <input type="date" name="until" required .value=${period.until}></label>
+      <label>${t("From", this.language)} <input type="date" name="from" required .value=${period.from}></label>
+      <label>${t("Until (exclusive)", this.language)} <input type="date" name="until" required .value=${period.until}></label>
       <label>Type <input name="category" maxlength="300" .value=${period.category}></label>
-      <button ?disabled=${this.busy}>Filter toepassen</button>
+      <button ?disabled=${this.busy}>${t("Apply filter", this.language)}</button>
     </form>`;
   }
 
   private renderDiary(data: Dashboard) {
     return html`<div class="panel" ?hidden=${this.section !== "diary"}>
-      <section class="feature" aria-label="Aanval registreren">
+      <section class="feature" aria-label="${t("Log attack", this.language)}">
         ${data.active.map((record) => html`<div class="active-attack">
-          <strong>Actieve aanval</strong>
-          <p>Loopt ${Math.max(0, Math.floor((this.tick / 1000 - record.start) / 60))} min</p>
+          <strong>${t("Ongoing attack", this.language)}</strong>
+          <p>${t("Ongoing", this.language)} ${Math.max(0, Math.floor((this.tick / 1000 - record.start) / 60))} min</p>
           <div class="row">
             <button class="primary" ?disabled=${this.busy} @click=${() => this.mutate("stop",
-              { episode_id: record.id, version: record.version })}>Aanval stoppen</button>
-            <button ?disabled=${this.busy} @click=${() => this.edit(record)}>Details aanpassen</button>
+              { episode_id: record.id, version: record.version })}>${t("End attack", this.language)}</button>
+            <button ?disabled=${this.busy} @click=${() => this.edit(record)}>${t("Edit details", this.language)}</button>
           </div>
         </div>`)}
         <div class="row">
           ${data.active.length ? nothing : html`<button class="primary" ?disabled=${this.busy}
-            @click=${() => this.mutate("start")}>Start hoofdpijnaanval</button>`}
-          <button ?disabled=${this.busy} @click=${() => this.edit("new")}>Aanval achteraf toevoegen</button>
+            @click=${() => this.mutate("start")}>${t("Start headache attack", this.language)}</button>`}
+          <button ?disabled=${this.busy} @click=${() => this.edit("new")}>${t("Log a past attack", this.language)}</button>
         </div>
         ${this.editForm()}
       </section>
       ${recordings(data.episodes, data.stats.records ?? data.episodes.length, data.more, this.busy,
         (record) => this.edit(record), (record) => {
-          if (window.confirm("Deze registratie verwijderen?")) void this.mutate("delete",
+          if (window.confirm(t("Delete this record?", this.language))) void this.mutate("delete",
             { episode_id: record.id, version: record.version });
-        }, () => this.load(true))}
+        }, () => this.load(true), this.language)}
     </div>`;
   }
 
   private renderAnalysis(data: Dashboard, generation: number) {
     return html`<div class="panel" ?hidden=${this.section !== "analysis"}>
       <div class="feature">${this.stats(data.stats)}</div>
-      ${data.analysis ? html`<div class="feature panel">${analysisView(data.analysis)}</div>` : nothing}
+      ${data.analysis ? html`<div class="feature panel">${analysisView(data.analysis, this.language)}</div>` : nothing}
       <section class="feature">
-        <h3>Verkennende verbanden</h3>
+        <h3>${t("Exploratory associations", this.language)}</h3>
         <button aria-expanded=${this.showingPatterns} @click=${() => { this.showingPatterns = !this.showingPatterns; }}>
-          ${this.showingPatterns ? "Verbanden sluiten" : "Verbanden bekijken"}</button>
-        ${this.showingPatterns ? keyed(generation, html`<headache-insights-patterns .zone=${this.zone}
+          ${this.showingPatterns ? t("Close associations", this.language) : t("View associations", this.language)}</button>
+        ${this.showingPatterns ? keyed(generation, html`<headache-insights-patterns .language=${this.language} .zone=${this.zone}
           @pattern-alert-settings-changed=${() => { this.resetPatternNotice(); void this.checkPatternNotice(); }}
           .request=${<T>(command: string, args: object) => generation === this.generation
             ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}>
@@ -430,36 +435,36 @@ class HeadacheInsightsCard extends LitElement {
   private renderData(generation: number) {
     return html`<div class="panel" ?hidden=${this.section !== "data"}>
       <section class="feature">
-        <h3>Import en export</h3>
+        <h3>${t("Import and export", this.language)}</h3>
         <div class="row">
           <button aria-expanded=${this.importing} @click=${() => { this.importing = !this.importing; }}>
-            ${this.importing ? "CSV-import sluiten" : "CSV importeren"}</button>
+            ${this.importing ? t("Close CSV import", this.language) : t("Import CSV", this.language)}</button>
           <button ?disabled=${this.busy} @click=${this.downloadCsv}>
-            ${this.exportCursor ? "Volgend CSV-deel downloaden" : "Mijn dagboek als CSV downloaden"}
+            ${this.exportCursor ? t("Download next CSV part", this.language) : t("Download my diary as CSV", this.language)}
           </button>
         </div>
         ${this.exportMessage ? html`<p role="status">${this.exportMessage}</p>` : nothing}
-        ${this.importing ? keyed(generation, html`<headache-csv-import .zone=${this.zone}
+        ${this.importing ? keyed(generation, html`<headache-csv-import .language=${this.language} .zone=${this.zone}
           .request=${<T>(command: string, args: object) => generation === this.generation
             ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}
           @diary-changed=${() => { if (generation === this.generation) void this.load(); }}>
         </headache-csv-import>`) : nothing}
       </section>
       <section class="feature">
-        <h3>Bronnen</h3>
+        <h3>${t("Sources", this.language)}</h3>
         <button aria-expanded=${this.showingSources} @click=${() => { this.showingSources = !this.showingSources; }}>
-          ${this.showingSources ? "Mijn HA-bronnen sluiten" : "Mijn HA-bronnen"}</button>
-        ${this.showingSources ? keyed(generation, html`<headache-insights-sources .states=${this.current?.states}
+          ${this.showingSources ? t("Close my Home Assistant sources", this.language) : t("My Home Assistant sources", this.language)}</button>
+        ${this.showingSources ? keyed(generation, html`<headache-insights-sources .language=${this.language} .states=${this.current?.states}
           .request=${<T>(command: string, args: object) => generation === this.generation
             ? this.request<T>(command, args) : Promise.reject({ code: "unauthorized" })}>
         </headache-insights-sources>`) : nothing}
       </section>
       <details class="feature">
         <summary>Privacy</summary>
-        <p>Hostbeheerders en Home Assistant-back-ups kunnen opgeslagen dagboekgegevens inzien.</p>
+        <p>${t("Host administrators and Home Assistant backups can access stored diary data.", this.language)}</p>
         <button ?disabled=${this.busy} @click=${() => {
-          if (window.confirm("Je dagboek en persoonlijke instellingen permanent wissen?")) void this.mutate("clear");
-        }}>Mijn dagboek wissen</button>
+          if (window.confirm(t("Permanently erase your diary and personal settings?", this.language))) void this.mutate("clear");
+        }}>${t("Erase my diary", this.language)}</button>
       </details>
     </div>`;
   }
@@ -472,28 +477,26 @@ class HeadacheInsightsCard extends LitElement {
         <ha-icon icon="mdi:notebook-outline" aria-hidden="true"></ha-icon><h2>Headache Insights</h2>
       </header>
       ${this.patternNotice ? html`<aside class="metric" role="status">
-        <strong>Patroonmelding · ${this.patternNotice.category}</strong>
-        <p>Een conditie die in je eerdere registraties vaker voorkwam is gemeten.
-          In beide tijdhelften was de waarde vóór geregistreerde starts
-          ${this.patternNotice.direction === "higher" ? "hoger" : "lager"}.
-          De analyse bevat ${this.patternNotice.cases} gematchte starts en ${this.patternNotice.references} referentievensters.</p>
-        <p class="muted">Het verband kan toevallig zijn. Deze melding geeft geen medische voorspelling.</p>
-        <button @click=${() => { this.patternNotice = undefined; }}>Melding sluiten</button>
+        <strong>${t("Pattern notification ·", this.language)} ${this.patternNotice.category}</strong>
+        <p>${t("A condition seen more often in your previous records was measured. In both halves of the period, the value before recorded starts was", this.language)}
+          ${this.patternNotice.direction === "higher" ? t("higher", this.language) : t("lower", this.language)}${t(". The analysis includes", this.language)} ${this.patternNotice.cases} ${t("matched starts and", this.language)} ${this.patternNotice.references} ${t("reference windows.", this.language)}</p>
+        <p class="muted">${t("The association may be coincidental. This notification does not provide a medical prediction.", this.language)}</p>
+        <button @click=${() => { this.patternNotice = undefined; }}>${t("Dismiss notification", this.language)}</button>
       </aside>` : nothing}
-      ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
-      ${this.busy ? html`<p role="status">Bezig…</p>` : nothing}
+      ${this.error ? html`<p role="alert">${t(this.error, this.language)}</p>` : nothing}
+      ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}
       ${data ? html`
-        <nav class="sections" aria-label="Kaartonderdelen">
+        <nav class="sections" aria-label="${t("Card sections", this.language)}">
           ${sections.map(([key, title, icon]) => html`
             <button aria-pressed=${this.section === key} @click=${() => { this.section = key; }}>
-              <ha-icon icon=${icon} aria-hidden="true"></ha-icon>${title}
+              <ha-icon icon=${icon} aria-hidden="true"></ha-icon>${t(title, this.language)}
             </button>`)}
         </nav>
         ${this.renderFilters()}
         ${this.renderDiary(data)}
         ${this.renderAnalysis(data, generation)}
         ${this.renderData(generation)}
-      ` : html`<button ?disabled=${this.busy} @click=${() => this.load()}>Dagboek laden</button>`}
+      ` : html`<button ?disabled=${this.busy} @click=${() => this.load()}>${t("Load diary", this.language)}</button>`}
     </ha-card>`;
   }
 
@@ -505,5 +508,5 @@ const registry = window as Window & { customCards?: { type: string; name: string
 (registry.customCards ??= []).push({
   type: "headache-insights-card",
   name: "Headache Insights",
-  description: "Je persoonlijke hoofdpijndagboek en beschrijvende statistieken.",
+  description: "Your private headache diary and descriptive statistics.",
 });

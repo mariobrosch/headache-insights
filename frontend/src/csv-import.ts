@@ -1,3 +1,4 @@
+import { locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 
@@ -42,67 +43,67 @@ interface Profile { name: string; signature: string; target: Target; layout: Lay
 type Request = <T>(command: string, args?: object) => Promise<T>;
 
 const fields = {
-  start: "Start (verplicht)", start_time: "Starttijd apart", start_offset: "Startoffset (minuten of +uu:mm)",
-  end: "Einde", end_time: "Eindtijd apart", end_offset: "Eindoffset (minuten of +uu:mm)",
-  duration: "Duur", pain: "Pijnscore", category: "Zelfgerapporteerd type", location: "Pijnlocatie",
-  symptoms: "Symptomen", prodrome: "Voorafgaande verschijnselen", factors: "Vermoedelijke factoren",
-  impact: "Activiteit of impact", medication: "Gemelde medicatie", relief: "Ervaren verlichting",
-  notes: "Notitie", record_id: "Stabiele bronrecord-ID", timezone: "Tijdzone per rij",
+  start: "Start (required)", start_time: "Separate start time", start_offset: "Start offset (minutes or +hh:mm)",
+  end: "End", end_time: "Separate end time", end_offset: "End offset (minutes or +hh:mm)",
+  duration: "Duration", pain: "Pain score", category: "Self-reported type", location: "Pain location",
+  symptoms: "Symptoms", prodrome: "Early symptoms", factors: "Suspected factors",
+  impact: "Activity or impact", medication: "Reported medication", relief: "Reported relief",
+  notes: "Note", record_id: "Stable source record ID", timezone: "Time zone per row",
 };
 const sensorFields = {
-  start: "Meettijdstip (verplicht)", start_time: "Tijd apart", start_offset: "UTC-offset (minuten of +uu:mm)",
-  source: "Bronkolom", quality: "Kwaliteit (optioneel)",
+  start: "Measurement timestamp (required)", start_time: "Separate time", start_offset: "UTC offset (minutes or +hh:mm)",
+  source: "Source column", quality: "Quality (optional)",
 };
-const longFields = { ...sensorFields, metric: "Meetcategorie", value: "Meetwaarde", unit: "Eenheid" };
+const longFields = { ...sensorFields, metric: "Measurement category", value: "Measurement value", unit: "Unit" };
 const groupFields = new Set(["location", "symptoms", "prodrome", "factors", "impact", "medication", "relief"]);
 const labels: Record<string, string> = {
-  new: "Nieuw", duplicate: "Dubbel", invalid: "Ongeldig", conflict: "Conflict",
-  removed: "Eerder verwijderd", update: "Bestaande registratie bijwerken", skip: "Overslaan",
-  measurement_source_required: "Koppel een bronkolom of vul een vaste bronnaam in.",
-  measurement_columns_required: "Koppel de waarde en kies een meetcategorie en eenheid.",
-  measurement_wide_columns: "Kies per meetkolom een verschillende kolom en categorie. Vul ook de eenheid in.",
-  measurement_metadata: "Bron, meetcategorie of eenheid ontbreekt of is te lang.",
-  measurement_invalid_value: "De waarde is geen geldig eindig getal.",
-  measurement_future: "Het meettijdstip ligt in de toekomst.",
-  measurement_limit: "Kies maximaal 4000 metingen per bestand.",
-  measurement_in_file_conflict: "Dezelfde bron, categorie en tijd staan met verschillende gegevens in het bestand.",
-  measurement_existing_conflict: "Er staat al een andere meting voor deze bron, categorie en tijd.",
-  csv_size: "Kies een CSV van maximaal 192 KiB.",
-  csv_encoding: "De tekstcodering klopt niet. Kies de codering van je bestand.",
-  csv_limits: "De CSV overschrijdt de limiet voor rijen, kolommen of veldlengte.",
-  csv_malformed: "De CSV bevat een onjuist geciteerd veld.",
-  csv_open_headers: "De kolommen horen niet bij Headache Insights v1. Kies anders Generieke CSV.",
-  csv_header: "De gekozen headerregel is niet gevonden.",
-  csv_empty: "Er zijn geen gegevensrijen.",
-  csv_data_start: "De eerste gegevensregel moet na de headerregel komen.",
-  csv_headers_changed: "De kolommen zijn veranderd. Controleer en koppel ze opnieuw.",
-  csv_mapping_start: "Koppel een kolom aan Start.",
-  csv_mapping_column: "Een gekoppelde kolom ontbreekt.",
+  new: "New", duplicate: "Duplicate", invalid: "Invalid", conflict: "Conflict",
+  removed: "Previously deleted", update: "Update existing record", skip: "Skip",
+  measurement_source_required: "Map a source column or enter a fixed source name.",
+  measurement_columns_required: "Map the value and choose a measurement category and unit.",
+  measurement_wide_columns: "Choose a distinct column and category for each measurement column and enter its unit.",
+  measurement_metadata: "The source, measurement category or unit is missing or too long.",
+  measurement_invalid_value: "The value must be a finite number.",
+  measurement_future: "The measurement timestamp is in the future.",
+  measurement_limit: "Use at most 4,000 measurements per file.",
+  measurement_in_file_conflict: "The file contains conflicting values for the same source, category and time.",
+  measurement_existing_conflict: "Another measurement already exists for this source, category and time.",
+  csv_size: "Choose a CSV of up to 192 KiB.",
+  csv_encoding: "The encoding is incorrect. Choose the encoding of your file.",
+  csv_limits: "The CSV exceeds the limit for rows, columns or field length.",
+  csv_malformed: "The CSV contains an incorrectly quoted field.",
+  csv_open_headers: "The columns do not match Headache Insights v1. Try the Generic CSV preset.",
+  csv_header: "The selected header row was not found.",
+  csv_empty: "There are no data rows.",
+  csv_data_start: "The first data row must follow the header row.",
+  csv_headers_changed: "The columns have changed. Check and map them again.",
+  csv_mapping_start: "Map a column to Start.",
+  csv_mapping_column: "A mapped column is missing.",
   csv_missing_start: "Begintijd ontbreekt.",
-  csv_incomplete_end: "Einddatum ontbreekt.",
-  csv_invalid_duration: "Duur past niet bij de gekozen eenheid of notatie.",
-  csv_duration_conflict: "Eindtijd en duur spreken elkaar tegen.",
-  csv_invalid_offset: "Gebruik offsetminuten of een offset zoals +02:00.",
-  csv_offset_conflict: "De tijdstempel heeft een andere offset dan de offsetkolom.",
-  csv_row_width: "Aantal velden wijkt af van de header.",
-  csv_field_length: "Een gekoppeld veld is te lang.",
-  csv_in_file_duplicate: "Identieke rij in deze CSV.",
-  csv_existing_duplicate: "Al eerder geregistreerd.",
-  csv_previously_deleted: "Een eerdere registratie is verwijderd.",
-  csv_possible_match: "De tijd of bronrecord-ID komt overeen met een andere registratie.",
-  csv_in_file_source: "Dezelfde bronrecord-ID staat meermaals in deze CSV. Corrigeer of splits het bestand.",
-  csv_preview_changed: "Het dagboek of de invoer is veranderd. Maak opnieuw een preview.",
-  csv_multiple_updates: "Meerdere rijen werken dezelfde registratie bij. Kies één update.",
-  invalid_time: "Datum of tijd past niet bij het gekozen formaat.",
-  invalid_interval: "Controleer de volgorde en datum van de tijden.",
-  ambiguous_local_time: "Lokale tijd is dubbelzinnig of bestaat niet. Gebruik een offset of kies expliciet bij de instellingen.",
-  invalid_pain: "Pijnscore past niet bij de gekozen schaal.",
-  invalid_timezone: "Gebruik een IANA-tijdzone zoals Europe/Amsterdam.",
+  csv_incomplete_end: "End date missing.",
+  csv_invalid_duration: "The duration does not match the selected unit or format.",
+  csv_duration_conflict: "The end time and duration disagree.",
+  csv_invalid_offset: "Use offset minutes or an offset such as +02:00.",
+  csv_offset_conflict: "The timestamp offset differs from the offset column.",
+  csv_row_width: "The number of fields differs from the header.",
+  csv_field_length: "A mapped field is too long.",
+  csv_in_file_duplicate: "Identical row in this CSV.",
+  csv_existing_duplicate: "Already recorded.",
+  csv_previously_deleted: "An earlier record was deleted.",
+  csv_possible_match: "The time or source record ID matches another record.",
+  csv_in_file_source: "The same source record ID appears multiple times. Correct or split the file.",
+  csv_preview_changed: "The diary or input has changed. Generate a new preview.",
+  csv_multiple_updates: "Multiple rows update the same record. Choose one update.",
+  invalid_time: "The date or time does not match the selected format.",
+  invalid_interval: "Check the date and order of the times.",
+  ambiguous_local_time: "The local time is ambiguous or does not exist. Use an offset or choose how to resolve it in settings.",
+  invalid_pain: "The pain score does not match the selected scale.",
+  invalid_timezone: "Use an IANA time zone such as Europe/Amsterdam.",
 };
 
-function sourceTime(timestamp: number, offset: number | null) {
-  if (offset == null) return new Date(timestamp * 1000).toLocaleString();
-  const wallTime = new Date((timestamp + offset * 60) * 1000).toLocaleString(undefined, { timeZone: "UTC" });
+function sourceTime(timestamp: number, offset: number | null, language: Language) {
+  if (offset == null) return new Date(timestamp * 1000).toLocaleString(locale(language));
+  const wallTime = new Date((timestamp + offset * 60) * 1000).toLocaleString(locale(language), { timeZone: "UTC" });
   const absolute = Math.abs(offset);
   const hh = String(Math.floor(absolute / 60)).padStart(2, "0");
   const mm = String(absolute % 60).padStart(2, "0");
@@ -110,7 +111,10 @@ function sourceTime(timestamp: number, offset: number | null) {
 }
 
 class HeadacheCsvImport extends LitElement {
+  language: Language = "en";
+
   static properties = {
+    language: { state: true },
     request: { attribute: false }, zone: { attribute: false },
     busy: { state: true }, message: { state: true }, rules: { state: true },
     inspection: { state: true }, preview: { state: true }, batches: { state: true },
@@ -169,7 +173,7 @@ class HeadacheCsvImport extends LitElement {
     try {
       await task();
     } catch (error) {
-      this.message = labels[(error as { code?: string }).code ?? ""] ?? "De importactie is niet uitgevoerd.";
+      this.message = labels[(error as { code?: string }).code ?? ""] ?? t("The import action failed.", this.language);
     } finally {
       this.busy = false;
     }
@@ -257,15 +261,15 @@ class HeadacheCsvImport extends LitElement {
   }
 
   private saveProfile() {
-    const name = window.prompt("Naam van het importprofiel", this.selectedProfile)?.trim();
+    const name = window.prompt(t("Import profile name", this.language), this.selectedProfile)?.trim();
     if (!name || name.length > 60) return;
     if (this.profiles.some((profile) => profile.name === name)
-      && !window.confirm("Dit importprofiel overschrijven?")) return;
+      && !window.confirm(t("Overwrite this import profile?", this.language))) return;
     void this.run(async () => {
       await this.send("mapping_save", { ...this.fileArgs(), name });
       this.selectedProfile = name;
       await this.refreshLists();
-      this.message = "Importprofiel opgeslagen.";
+      this.message = t("Import profile saved.", this.language);
     });
   }
 
@@ -285,7 +289,9 @@ class HeadacheCsvImport extends LitElement {
     if (!this.preview || this.dirty) return;
     const selected = this.selectedCount(this.preview);
     if (!selected) return;
-    if (!window.confirm(`${selected} geselecteerde ${this.rules.target === "observations" ? "metingen" : "rijen"} verwerken? Alle overige rijen worden overgeslagen.`)) return;
+    if (!window.confirm(t("Process {count} selected {kind}? All other rows will be skipped.", this.language, {
+      count: selected, kind: t(this.rules.target === "observations" ? "measurements" : "rows", this.language),
+    }))) return;
     const result = await this.send<Batch>("commit", {
       ...this.fileArgs(), corrections: this.corrections, decisions: this.decisions,
       token: this.preview.token, confirmed: true,
@@ -295,7 +301,7 @@ class HeadacheCsvImport extends LitElement {
     if (result.target === "observations") await this.refreshObservations();
     else this.dispatchEvent(new Event("diary-changed"));
     await this.refreshLists();
-    this.message = `${result.created} toegevoegd, ${result.updated} bijgewerkt, ${result.skipped} overgeslagen.`;
+    this.message = t("{created} added, {updated} updated, {skipped} skipped.", this.language, { created: result.created, updated: result.updated, skipped: result.skipped });
   }
 
   private async refreshObservations() {
@@ -304,27 +310,27 @@ class HeadacheCsvImport extends LitElement {
 
   private async rollback(batch: Batch) {
     const batch_id = batch.batch_id!;
-    if (!window.confirm("De wijzigingen uit deze batch terugdraaien?")) return;
+    if (!window.confirm(t("Undo the changes from this batch?", this.language))) return;
     const result = await this.send<{ undone: number; conflicts: string[] }>("rollback", { batch_id, confirmed: true });
     if (result.conflicts.length) {
-      this.message = `${result.conflicts.length} metingen of registraties zijn later gewijzigd of verwijderd. De batch is niet teruggedraaid.`;
+      this.message = t("{count} measurements or records were changed or deleted later. The batch was not rolled back.", this.language, { count: result.conflicts.length });
       return;
     }
     this.dirty = true;
     if (batch.target === "observations") await this.refreshObservations();
     else this.dispatchEvent(new Event("diary-changed"));
     await this.refreshLists();
-    this.message = result.undone === 1 ? "1 wijziging teruggedraaid." : `${result.undone} wijzigingen teruggedraaid.`;
+    this.message = result.undone === 1 ? t("Undid 1 change.", this.language) : t("Undid {count} changes.", this.language, { count: result.undone });
   }
 
   private select(label: string, entries: [string, string][], current: string, change: (value: string) => void) {
-    return html`<label>${label}<select @change=${(event: Event) => change((event.target as HTMLSelectElement).value)}>
+    return html`<label>${t(label, this.language)}<select @change=${(event: Event) => change((event.target as HTMLSelectElement).value)}>
       ${entries.map(([value, name]) => html`<option value=${value} .selected=${live(value === current)}>${name}</option>`)}
     </select></label>`;
   }
 
   private input(label: string, value: string | number, change: (value: string) => void, type = "text") {
-    return html`<label>${label}<input type=${type} .value=${live(String(value))}
+    return html`<label>${t(label, this.language)}<input type=${type} .value=${live(String(value))}
       @change=${(event: Event) => change((event.target as HTMLInputElement).value)}></label>`;
   }
 
@@ -332,21 +338,21 @@ class HeadacheCsvImport extends LitElement {
     const rules = this.rules;
     return html`
       <div class="grid">
-        ${this.select("Importtype", [["episodes", "Hoofdpijnaanvallen"], ["observations", "Historische sensormetingen"]],
+        ${this.select(t("Import type", this.language), [["episodes", t("Headache attacks", this.language)], ["observations", t("Historical sensor measurements", this.language)]],
           rules.target ?? "episodes", (target) => this.changeTarget({ target: target as Target, preset: target === "episodes" ? "migraine_buddy" : "generic" }))}
-        ${rules.target === "observations" ? this.select("Indeling",
-          [["long", "Long-form (één meting per rij)"], ["wide", "Wide-form (meerdere meetkolommen)"]],
-          rules.layout ?? "long", (layout) => this.changeTarget({ layout: layout as Layout })) : this.select("Preset", [["generic", "Generieke CSV"], ["migraine_buddy", "Migraine Buddy (NL/EN)"],
+        ${rules.target === "observations" ? this.select(t("Layout", this.language),
+          [["long", t("Long form (one measurement per row)", this.language)], ["wide", t("Wide form (multiple measurement columns)", this.language)]],
+          rules.layout ?? "long", (layout) => this.changeTarget({ layout: layout as Layout })) : this.select("Preset", [["generic", t("Generic CSV", this.language)], ["migraine_buddy", "Migraine Buddy (NL/EN)"],
           ["headache_insights_v1", "Headache Insights v1"]],
           rules.preset, (preset) => this.changeRules({ preset, header: undefined, data_start: undefined, delimiter: undefined, duration_unit: preset === "migraine_buddy" ? "hours_minutes" : "minutes", decimal: "." }, true))}
-        ${this.select("Tekstcodering", [["utf-8-sig", "UTF-8"], ["cp1252", "Windows-1252"], ["iso-8859-1", "ISO-8859-1"]],
+        ${this.select(t("Text encoding", this.language), [["utf-8-sig", "UTF-8"], ["cp1252", "Windows-1252"], ["iso-8859-1", "ISO-8859-1"]],
           rules.encoding, (encoding) => this.changeRules({ encoding }, true))}
-        ${this.select("Scheidingsteken", [["", "Automatisch"], [",", "Komma"], [";", "Puntkomma"], ["\t", "Tab"]],
+        ${this.select(t("Delimiter", this.language), [["", t("Automatic", this.language)], [",", t("Comma", this.language)], [";", t("Semicolon", this.language)], ["\t", "Tab"]],
           rules.delimiter ?? "", (delimiter) => this.changeRules({ delimiter: delimiter || undefined, header: undefined, data_start: undefined }, true))}
-        ${this.input("Headerregel", rules.header ?? "", (value) => this.changeRules({ header: value ? Number(value) : undefined, data_start: undefined }, true), "number")}
-        ${this.input("Eerste gegevensregel", rules.data_start ?? "", (value) => this.changeRules({ data_start: value ? Number(value) : undefined }, true), "number")}
+        ${this.input(t("Header row", this.language), rules.header ?? "", (value) => this.changeRules({ header: value ? Number(value) : undefined, data_start: undefined }, true), "number")}
+        ${this.input(t("First data row", this.language), rules.data_start ?? "", (value) => this.changeRules({ data_start: value ? Number(value) : undefined }, true), "number")}
       </div>
-      <button ?disabled=${!this.file} @click=${() => this.run(() => this.inspectFile())}>CSV lezen</button>`;
+      <button ?disabled=${!this.file} @click=${() => this.run(() => this.inspectFile())}>${t("Read CSV", this.language)}</button>`;
   }
 
   private mappingEditor(current: Inspection) {
@@ -354,26 +360,26 @@ class HeadacheCsvImport extends LitElement {
     const sensor = rules.target === "observations";
     const wide = sensor && rules.layout === "wide";
     const availableFields = sensor ? (wide ? sensorFields : longFields) : fields;
-    const options: [string, string][] = current.headers.map((value, index) => [String(index), `${index + 1}. ${value || "(lege header)"}`]);
+    const options: [string, string][] = current.headers.map((value, index) => [String(index), `${index + 1}. ${value || t("(empty header)", this.language)}`]);
     return html`<section>
-      <h4>Kolommen koppelen</h4>
-      <details><summary>Voorbeeld uit het bestand</summary>
-        ${current.sample.map((row) => html`<p>Rij ${row.row} · ${row.cells.join(" | ")}</p>`)}
+      <h4>${t("Map columns", this.language)}</h4>
+      <details><summary>${t("Sample from the file", this.language)}</summary>
+        ${current.sample.map((row) => html`<p>${t("Row", this.language)} ${row.row} · ${row.cells.join(" | ")}</p>`)}
       </details>
       <div class="row">
-        ${this.select("Opgeslagen profiel", [["", "Kies een passend profiel"],
+        ${this.select(t("Saved profile", this.language), [["", t("Choose a matching profile", this.language)],
           ...this.profiles.filter((profile) => profile.signature === current.signature
             && profile.target === (rules.target ?? "episodes") && (!sensor || profile.layout === (rules.layout ?? "long"))).map(
             ({ name }): [string, string] => [name, name])], this.selectedProfile, (name) => {
               if (name) void this.run(() => this.loadProfile(name));
               else this.selectedProfile = "";
             })}
-        <button @click=${this.saveProfile}>Profiel opslaan / dupliceren</button>
+        <button @click=${this.saveProfile}>${t("Save / duplicate profile", this.language)}</button>
       </div>
       <div class="grid">
         ${Object.entries(availableFields).map(([field, label]) => {
           const selected = rules.mapping[field];
-          if (groupFields.has(field)) return html`<label>${label}<select multiple size="3"
+          if (groupFields.has(field)) return html`<label>${t(label, this.language)}<select multiple size="3"
             @change=${(event: Event) => {
               const mapping = { ...rules.mapping };
               const values = Array.from((event.target as HTMLSelectElement).selectedOptions, (option) => Number(option.value));
@@ -384,7 +390,7 @@ class HeadacheCsvImport extends LitElement {
             ${options.map(([value, name]) => html`<option value=${value}
               .selected=${live((Array.isArray(selected) ? selected : [selected]).includes(Number(value)))}>${name}</option>`)}
           </select></label>`;
-          return this.select(label, [["", "Overslaan"], ...options], String(selected ?? ""), (value) => {
+          return this.select(label, [["", t("Skip", this.language)], ...options], String(selected ?? ""), (value) => {
             const mapping = { ...rules.mapping };
             if (value) mapping[field] = Number(value);
             else delete mapping[field];
@@ -393,31 +399,31 @@ class HeadacheCsvImport extends LitElement {
         })}
       </div>
       ${sensor ? this.sensorMapping(wide, options) : nothing}
-      <details><summary>Datums, getallen en labels</summary><div class="grid">
-        ${this.select("Datumformaat", [["iso", "ISO 8601"], ["dmy_dash_short", "d-m-jj uu:mm"],
-          ["dmy_slash", "d/m/jjjj uu:mm"], ["dmy_dash", "d-m-jjjj uu:mm"],
-          ["mdy_slash", "m/d/jjjj uu:mm"], ["mdy_slash_short", "m/d/jj uu:mm"],
-          ["mdy_ampm", "m/d/jjjj u:mm AM/PM"]],
+      <details><summary>${t("Dates, numbers and labels", this.language)}</summary><div class="grid">
+        ${this.select(t("Date format", this.language), [["iso", "ISO 8601"], ["dmy_dash_short", t("d-m-yy hh:mm", this.language)],
+          ["dmy_slash", t("d/m/yyyy hh:mm", this.language)], ["dmy_dash", t("d-m-yyyy hh:mm", this.language)],
+          ["mdy_slash", t("m/d/yyyy hh:mm", this.language)], ["mdy_slash_short", t("m/d/yy hh:mm", this.language)],
+          ["mdy_ampm", t("m/d/yyyy h:mm AM/PM", this.language)]],
           rules.date_format, (date_format) => this.changeRules({ date_format }))}
-        ${!sensor ? this.select("Duureenheid", [["minutes", "Minuten"], ["hours", "Uren"], ["hh:mm", "uu:mm"],
+        ${!sensor ? this.select(t("Duration unit", this.language), [["minutes", t("Minutes", this.language)], ["hours", t("Hours", this.language)], ["hh:mm", t("hh:mm", this.language)],
           ["hours_minutes", "3h 33m"]], rules.duration_unit, (duration_unit) => this.changeRules({ duration_unit })) : nothing}
-        ${this.select("Decimaalteken", [[".", "Punt"], [",", "Komma"]], rules.decimal, (decimal) => this.changeRules({ decimal }))}
-        ${this.input("Tijdzone", rules.timezone || this.zone, (timezone) => this.changeRules({ timezone }))}
-        ${this.select("Dubbele lokale tijd", [["reject", "Vraag correctie"], ["earlier", "Eerste voorkomen"],
-          ["later", "Tweede voorkomen"]], rules.dst, (dst) => this.changeRules({ dst }))}
-        ${!sensor ? this.input("Maximum bronschaal pijn (1–100)", rules.pain_scale, (value) => this.changeRules({ pain_scale: Number(value) }), "number") : nothing}
-        ${!sensor ? this.input("Labels scheiden op", rules.tag_separator, (tag_separator) => this.changeRules({ tag_separator })) : nothing}
-        ${this.input("Onbekende waarden (;-gescheiden)", rules.missing.join(";"), (value) => this.changeRules({
+        ${this.select(t("Decimal separator", this.language), [[".", t("Dot", this.language)], [",", t("Comma", this.language)]], rules.decimal, (decimal) => this.changeRules({ decimal }))}
+        ${this.input(t("Time zone", this.language), rules.timezone || this.zone, (timezone) => this.changeRules({ timezone }))}
+        ${this.select(t("Ambiguous local time", this.language), [["reject", t("Ask for correction", this.language)], ["earlier", t("First occurrence", this.language)],
+          ["later", t("Second occurrence", this.language)]], rules.dst, (dst) => this.changeRules({ dst }))}
+        ${!sensor ? this.input(t("Maximum pain score in source (1–100)", this.language), rules.pain_scale, (value) => this.changeRules({ pain_scale: Number(value) }), "number") : nothing}
+        ${!sensor ? this.input(t("Label separator", this.language), rules.tag_separator, (tag_separator) => this.changeRules({ tag_separator })) : nothing}
+        ${this.input(t("Unknown values (semicolon-separated)", this.language), rules.missing.join(";"), (value) => this.changeRules({
           missing: value.split(";").map((part) => part.trim()).filter(Boolean),
         }))}
-        ${!sensor ? this.input("Type-aliases (oud=nieuw; oud=nieuw)",
+        ${!sensor ? this.input(t("Type aliases (old=new; old=new)", this.language),
           Object.entries(rules.category_aliases ?? {}).map(([from, to]) => `${from}=${to}`).join("; "),
           (value) => this.changeRules({ category_aliases: Object.fromEntries(value.split(";").map(
             (pair) => pair.split("=", 2).map((part) => part.trim()),
           ).filter(([from, to]) => from && to)) })) : nothing}
-        ${!sensor ? this.input("Bronnaam voor stabiele record-ID’s", rules.source ?? "", (value) => this.changeRules({ source: value.trim() || undefined })) : nothing}
+        ${!sensor ? this.input(t("Source name for stable record IDs", this.language), rules.source ?? "", (value) => this.changeRules({ source: value.trim() || undefined })) : nothing}
       </div></details>
-      <button @click=${() => this.run(() => this.makePreview())}>Importpreview maken</button>
+      <button @click=${() => this.run(() => this.makePreview())}>${t("Preview import", this.language)}</button>
     </section>`;
   }
 
@@ -433,49 +439,49 @@ class HeadacheCsvImport extends LitElement {
     });
     return html`<section>
       <div class="grid">
-        ${fixed("Vaste bronnaam", "source")}
-        ${!wide ? html`${fixed("Vaste meetcategorie", "metric")}${fixed("Vaste eenheid", "unit")}` : nothing}
+        ${fixed(t("Fixed source name", this.language), "source")}
+        ${!wide ? html`${fixed(t("Fixed measurement category", this.language), "metric")}${fixed(t("Fixed unit", this.language), "unit")}` : nothing}
       </div>
-      ${wide ? html`<h4>Meetkolommen</h4>
+      ${wide ? html`<h4>${t("Measurement columns", this.language)}</h4>
         ${columns.map((item, index) => html`<div class="grid">
-          ${this.select(`Meetkolom ${index + 1}`, [["", "Kies kolom"], ...options],
+          ${this.select(`${t("Measurement column", this.language)} ${index + 1}`, [["", t("Choose column", this.language)], ...options],
             item.column < 0 ? "" : String(item.column),
             (value) => edit(index, { column: value ? Number(value) : -1 }))}
-          ${this.input(`Meetcategorie ${index + 1}`, item.metric, (metric) => edit(index, { metric }))}
-          ${this.input(`Eenheid ${index + 1}`, item.unit, (unit) => edit(index, { unit }))}
+          ${this.input(`${t("Measurement category", this.language)} ${index + 1}`, item.metric, (metric) => edit(index, { metric }))}
+          ${this.input(`${t("Unit", this.language)} ${index + 1}`, item.unit, (unit) => edit(index, { unit }))}
           <button @click=${() => this.changeRules({ wide_columns: columns.filter((_, i) => i !== index) })}>
-            Meetkolom ${index + 1} verwijderen</button>
+            ${t("Measurement column", this.language)} ${index + 1} ${t("Remove", this.language)}</button>
         </div>`)}
         <button ?disabled=${columns.length >= 8} @click=${() => this.changeRules({
           wide_columns: [...columns, { column: -1, metric: "", unit: "" }],
-        })}>Meetkolom toevoegen</button>` : nothing}
+        })}>${t("Add measurement column", this.language)}</button>` : nothing}
     </section>`;
   }
 
   private observationText(row: Observation) {
-    return html`${sourceTime(row.measured_at, row.offset_minutes)} · ${row.source} · ${row.metric}
-      · ${row.value == null ? "Onbekende waarde" : row.value.toLocaleString()} ${row.unit}
-      ${row.quality ? html` · kwaliteit: ${row.quality}` : nothing}`;
+    return html`${sourceTime(row.measured_at, row.offset_minutes, this.language)} · ${row.source} · ${row.metric}
+      · ${row.value == null ? t("Unknown value", this.language) : row.value.toLocaleString(locale(this.language))} ${row.unit}
+      ${row.quality ? html` ${t("· quality:", this.language)} ${row.quality}` : nothing}`;
   }
 
   private previewRow(row: Row) {
     const current = this.inspection!;
     return html`<article>
-      <strong>Rij ${row.row}${row.column === undefined ? "" : ` · kolom ${row.column + 1}`} · ${labels[row.status]}</strong>
+      <strong>${t("Row", this.language)} ${row.row}${row.column === undefined ? "" : ` · ${t("column", this.language)} ${row.column + 1}`} · ${t(labels[row.status], this.language)}</strong>
       ${row.observation ? html`<p>${this.observationText(row.observation)}</p>` : nothing}
-      ${row.previous_observation ? html`<p>Bestaande meting · ${this.observationText(row.previous_observation)}</p>` : nothing}
-      ${row.reason ? html`<p>${labels[row.reason] ?? row.reason}</p>` : nothing}
-      ${row.record ? html`<p>${sourceTime(row.record.start, row.record.offset_minutes)}
-        · ${row.record.end == null ? "Duur onbekend" : sourceTime(row.record.end, row.record.end_offset_minutes)}
-        · Pijnscore ${row.record.pain ?? "onbekend"} · ${row.record.category || "Type onbekend"}</p>` : nothing}
-      ${row.target ? html`<p>Mogelijke match · ${sourceTime(row.target.start, row.target.offset_minutes)}
-        · Pijnscore ${row.target.pain ?? "onbekend"} · ${row.target.category || "Type onbekend"}</p>` : nothing}
-      ${row.status === "new" || row.choices ? this.select("Actie",
+      ${row.previous_observation ? html`<p>${t("Existing measurement ·", this.language)} ${this.observationText(row.previous_observation)}</p>` : nothing}
+      ${row.reason ? html`<p>${t(labels[row.reason] ?? row.reason, this.language)}</p>` : nothing}
+      ${row.record ? html`<p>${sourceTime(row.record.start, row.record.offset_minutes, this.language)}
+        · ${row.record.end == null ? t("Unknown duration", this.language) : sourceTime(row.record.end, row.record.end_offset_minutes, this.language)}
+        ${t("· Pain score", this.language)} ${row.record.pain ?? "onbekend"} · ${row.record.category || t("Unknown type", this.language)}</p>` : nothing}
+      ${row.target ? html`<p>${t("Possible match ·", this.language)} ${sourceTime(row.target.start, row.target.offset_minutes, this.language)}
+        ${t("· Pain score", this.language)} ${row.target.pain ?? "onbekend"} · ${row.target.category || t("Unknown type", this.language)}</p>` : nothing}
+      ${row.status === "new" || row.choices ? this.select(t("Action", this.language),
         (row.choices ?? ["new", "skip"]).map((choice): [string, string] =>
-          [choice, choice === "new" ? "Als nieuw toevoegen" : choice === "update" && row.observation ? "Bestaande meting bijwerken" : labels[choice]]),
+          [choice, choice === "new" ? t("Add as new", this.language) : choice === "update" && row.observation ? t("Update existing measurement", this.language) : t(labels[choice], this.language)]),
         this.decisions[row.key ?? row.row] ?? (row.status === "new" ? "new" : "skip"),
         (choice) => { this.decisions = { ...this.decisions, [row.key ?? row.row]: choice as Decision }; }) : nothing}
-      <details><summary>Bronwaarden bekijken of corrigeren</summary>
+      <details><summary>${t("View or correct source values", this.language)}</summary>
         ${Object.entries(row.original).map(([index, value]) => this.input(
           `${Number(index) + 1}. ${current.headers[Number(index)]}`, this.corrections[row.row]?.[index] ?? value, (text) => {
             const edit = this.corrections[row.row] ?? {};
@@ -490,54 +496,53 @@ class HeadacheCsvImport extends LitElement {
     const preview = this.preview;
     const selected = preview ? this.selectedCount(preview) : 0;
     return html`<section>
-      <h3>CSV-import</h3>
-      <p>Maximaal 192 KiB, 1000 gegevensrijen en 64 kolommen. Rijnummers tellen CSV-records, ook bij geciteerde regeleinden.</p>
-      ${this.message ? html`<p role="status">${this.message}</p>` : nothing}
-      ${this.busy ? html`<p role="status">Bezig…</p>` : nothing}
+      <h3>${t("CSV import", this.language)}</h3>
+      <p>${t("Up to 192 KiB, 1,000 data rows and 64 columns. Row numbers count CSV records, including quoted line breaks.", this.language)}</p>
+      ${this.message ? html`<p role="status">${t(this.message, this.language)}</p>` : nothing}
+      ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}
       <fieldset ?disabled=${this.busy}>
-        <legend>Bestand en instellingen</legend>
-        <label>CSV-bestand <input type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"
+        <legend>${t("File and settings", this.language)}</legend>
+        <label>${t("CSV file", this.language)} <input type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"
           @change=${this.chooseFile}></label>
         ${this.fileName ? html`<p>${this.fileName}</p>` : nothing}
         ${this.parsing()}
         ${this.inspection ? this.mappingEditor(this.inspection) : nothing}
-        ${preview && this.inspection ? html`<section><h4>Preview</h4>
-          <p>${Object.entries(preview.counts).map(([status, count]) => `${labels[status]} ${count}`).join(" · ")}</p>
-          ${this.dirty ? html`<p>Maak een nieuwe preview na je wijzigingen.</p>` : nothing}
-          ${!this.dirty && !selected ? html`<p>Geen rijen geselecteerd om te verwerken.</p>` : nothing}
+        ${preview && this.inspection ? html`<section><h4>${t("Preview", this.language)}</h4>
+          <p>${Object.entries(preview.counts).map(([status, count]) => `${t(labels[status], this.language)} ${count}`).join(" · ")}</p>
+          ${this.dirty ? html`<p>${t("Generate a new preview after making changes.", this.language)}</p>` : nothing}
+          ${!this.dirty && !selected ? html`<p>${t("No rows selected for processing.", this.language)}</p>` : nothing}
           ${preview.rows.slice(this.page * 20, (this.page + 1) * 20).map((row) => this.previewRow(row))}
           <div class="row">
-            <button ?disabled=${!this.page} @click=${() => this.page--}>Vorige rijen</button>
-            <span>Pagina ${this.page + 1} van ${Math.ceil(preview.rows.length / 20)}</span>
-            <button ?disabled=${(this.page + 1) * 20 >= preview.rows.length} @click=${() => this.page++}>Volgende rijen</button>
-            <button ?disabled=${this.dirty || !selected} @click=${() => this.run(() => this.commit())}>Geselecteerde rijen verwerken</button>
+            <button ?disabled=${!this.page} @click=${() => this.page--}>${t("Previous rows", this.language)}</button>
+            <span>${t("Page", this.language)} ${this.page + 1} ${t("of", this.language)} ${Math.ceil(preview.rows.length / 20)}</span>
+            <button ?disabled=${(this.page + 1) * 20 >= preview.rows.length} @click=${() => this.page++}>${t("Next rows", this.language)}</button>
+            <button ?disabled=${this.dirty || !selected} @click=${() => this.run(() => this.commit())}>${t("Process selected rows", this.language)}</button>
           </div>
         </section>` : nothing}
-        <details><summary>Importprofielen beheren</summary>
+        <details><summary>${t("Manage import profiles", this.language)}</summary>
           ${this.profiles.map(({ name }) => html`<p>${name} <button @click=${() => {
-            if (window.confirm("Dit importprofiel verwijderen?")) void this.run(async () => {
+            if (window.confirm(t("Delete this import profile?", this.language))) void this.run(async () => {
               await this.send("mapping_delete", { name });
               if (name === this.selectedProfile) this.selectedProfile = "";
               await this.refreshLists();
             });
-          }}>Verwijderen</button></p>`)}
+          }}>${t("Delete", this.language)}</button></p>`)}
         </details>
-        <details><summary>Opgeslagen CSV-metingen</summary>
-          <button @click=${() => this.run(() => this.refreshObservations())}>CSV-metingen laden</button>
+        <details><summary>${t("Stored CSV measurements", this.language)}</summary>
+          <button @click=${() => this.run(() => this.refreshObservations())}>${t("Load CSV measurements", this.language)}</button>
           ${this.storedObservations ? html`
             ${this.storedObservations.groups.length ? html`<ul>
               ${this.storedObservations.groups.map((group) => html`<li>${group.source} · ${group.metric} · ${group.unit}
-                · ${group.known} van ${group.count} waarden bekend
-                · ${new Date(group.first * 1000).toLocaleString()} tot ${new Date(group.last * 1000).toLocaleString()}</li>`)}
-            </ul><details><summary>Laatste ${this.storedObservations.rows.length} CSV-metingen</summary>
+                · ${group.known} ${t("of", this.language)} ${group.count} ${t("known values ·", this.language)} ${new Date(group.first * 1000).toLocaleString(locale(this.language))} ${t("to", this.language)} ${new Date(group.last * 1000).toLocaleString(locale(this.language))}</li>`)}
+            </ul><details><summary>${t("Latest", this.language)} ${this.storedObservations.rows.length} ${t("CSV measurements", this.language)}</summary>
               <ul>${this.storedObservations.rows.map((row) => html`<li>${this.observationText(row)}</li>`)}</ul>
-            </details>` : html`<p>Er zijn geen CSV-metingen opgeslagen.</p>`}
+            </details>` : html`<p>${t("No CSV measurements have been stored.", this.language)}</p>`}
           ` : nothing}
         </details>
-        <details><summary>Eerdere batches</summary>
-          ${this.batches.map((batch) => html`<p>${new Date(batch.created_at! * 1000).toLocaleString()}
-            · ${batch.target === "observations" ? "Sensormetingen" : "Hoofdpijnaanvallen"} · ${batch.created} toegevoegd · ${batch.updated} bijgewerkt
-            <button @click=${() => this.run(() => this.rollback(batch))}>Terugdraaien</button></p>`)}
+        <details><summary>${t("Previous batches", this.language)}</summary>
+          ${this.batches.map((batch) => html`<p>${new Date(batch.created_at! * 1000).toLocaleString(locale(this.language))}
+            · ${batch.target === "observations" ? t("Sensor measurements", this.language) : t("Headache attacks", this.language)} · ${batch.created} ${t("added ·", this.language)} ${batch.updated} ${t("updated", this.language)}
+            <button @click=${() => this.run(() => this.rollback(batch))}>${t("Undo import", this.language)}</button></p>`)}
         </details>
       </fieldset>
     </section>`;

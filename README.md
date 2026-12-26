@@ -38,7 +38,7 @@ in your Home Assistant profile if the Resources menu is hidden. Add the
 
 ## Using the card
 
-The card UI is currently in Dutch.
+The card follows your Home Assistant language. English is the default, with a complete Dutch translation.
 
 - **Dagboek** (Diary) contains the recording controls and the registrations
   table. Start and stop an attack in real time, or use **Aanval achteraf

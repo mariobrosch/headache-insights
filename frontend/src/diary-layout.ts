@@ -1,18 +1,16 @@
+import { locale, t, type Language } from "./i18n";
 import { css, html, nothing } from "lit";
 import type { Episode } from "./attack-wizard";
 
-const day = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "short", year: "numeric" });
-const time = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
-
-function duration(record: Episode) {
-  if (record.status === "active") return "Loopt";
-  if (record.end == null) return "Onbekend";
+function duration(record: Episode, language: Language) {
+  if (record.status === "active") return t("Ongoing", language);
+  if (record.end == null) return t("Unknown", language);
   const seconds = record.end - record.start;
   const minutes = Math.floor(seconds / 60);
   if (!minutes) return seconds ? "< 1 min" : "0 min";
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return hours ? `${hours} u${rest ? ` ${rest} min` : ""}` : `${minutes} min`;
+  return hours ? `${hours} ${t("h", language)}${rest ? ` ${rest} min` : ""}` : `${minutes} min`;
 }
 
 export const diaryStyles = css`
@@ -70,25 +68,27 @@ export const diaryStyles = css`
 
 export function recordings(
   episodes: Episode[], total: number, more: boolean, busy: boolean,
-  edit: (episode: Episode) => void, remove: (episode: Episode) => void, next: () => void,
+  edit: (episode: Episode) => void, remove: (episode: Episode) => void, next: () => void, language: Language,
 ) {
+  const day = new Intl.DateTimeFormat(locale(language), { day: "numeric", month: "short", year: "numeric" });
+  const time = new Intl.DateTimeFormat(locale(language), { hour: "2-digit", minute: "2-digit" });
   return html`<section class="feature" aria-labelledby="recordings-title">
     <div class="record-heading">
-      <h3 id="recordings-title">Registraties</h3>
-      ${episodes.length ? html`<p class="muted">${more ? `${episodes.length} van ${total} getoond`
-        : total === 1 ? "1 registratie" : `${total} registraties`}</p>` : nothing}
+      <h3 id="recordings-title">${t("Records", language)}</h3>
+      ${episodes.length ? html`<p class="muted">${more ? t("{count} of {total} shown", language, { count: episodes.length, total })
+        : total === 1 ? t("1 record", language) : t("{total} records", language, { total })}</p>` : nothing}
     </div>
     ${episodes.length ? html`
       <table class="records" aria-labelledby="recordings-title">
         <thead><tr>
-          <th scope="col">Begonnen</th><th scope="col" class="record-type">Type</th>
-          <th scope="col" class="record-duration">Duur</th><th scope="col" class="record-score">Pijn</th>
-          <th scope="col" class="record-actions">Acties</th>
+          <th scope="col">${t("Started", language)}</th><th scope="col" class="record-type">Type</th>
+          <th scope="col" class="record-duration">${t("Duration", language)}</th><th scope="col" class="record-score">${t("Pain", language)}</th>
+          <th scope="col" class="record-actions">${t("Actions", language)}</th>
         </tr></thead>
         <tbody>${episodes.map((record) => {
           const start = new Date(record.start * 1000);
-          const length = duration(record);
-          const category = record.category || "Type onbekend";
+          const length = duration(record, language);
+          const category = record.category || "Unknown type";
           const durationText = record.status === "active"
             ? html`<span class="record-status">${length}</span>` : length;
           return html`<tr>
@@ -98,17 +98,17 @@ export function recordings(
             </th>
             <td class="record-type">${category}</td>
             <td class="record-duration">${durationText}</td>
-            <td class="record-score">${record.pain ?? html`<span title="Pijnscore onbekend" aria-label="Onbekend">–</span>`}</td>
+            <td class="record-score">${record.pain ?? html`<span title="${t("Pain score unknown", language)}" aria-label="${t("Unknown", language)}">–</span>`}</td>
             <td class="record-actions"><div class="record-buttons">
-              <button aria-label="Aanpassen" title="Aanpassen" ?disabled=${busy} @click=${() => edit(record)}>
+              <button aria-label="${t("Edit", language)}" title="${t("Edit", language)}" ?disabled=${busy} @click=${() => edit(record)}>
                 <ha-icon icon="mdi:pencil-outline" aria-hidden="true"></ha-icon></button>
-              <button aria-label="Verwijderen" title="Verwijderen" ?disabled=${busy} @click=${() => remove(record)}>
+              <button aria-label="${t("Delete", language)}" title="${t("Delete", language)}" ?disabled=${busy} @click=${() => remove(record)}>
                 <ha-icon icon="mdi:trash-can-outline" aria-hidden="true"></ha-icon></button>
             </div></td>
           </tr>`;
         })}</tbody>
       </table>
-      ${more ? html`<button class="record-more" ?disabled=${busy} @click=${next}>Meer registraties</button>` : nothing}
-    ` : html`<p class="muted">Geen registraties in deze periode.</p>`}
+      ${more ? html`<button class="record-more" ?disabled=${busy} @click=${next}>${t("More records", language)}</button>` : nothing}
+    ` : html`<p class="muted">${t("No records in this period.", language)}</p>`}
   </section>`;
 }
