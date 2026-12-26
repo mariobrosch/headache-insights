@@ -51,6 +51,13 @@ const stamp = (seconds: number, language: Language) => new Date(seconds * 1000).
 const blank = (): Mapping => ({
   entity_id: "", attribute: "", category: "", unit: "", stale_minutes: 180, enabled: true, collect: false,
 });
+const weatherMeasurements = {
+  pressure: "Air pressure",
+  temperature: "Outdoor temperature",
+  humidity: "Relative humidity",
+  wind_speed: "Wind speed",
+} as const;
+
 const statuses: Record<string, string> = {
   ok: "Available", missing: "No current value", unavailable: "Unavailable",
   unknown: "Unknown value", non_numeric: "Non-numeric value", stale: "Stale",
@@ -83,10 +90,22 @@ class HeadacheSources extends LitElement {
     more: { state: true }, current: { state: true }, historySource: { state: true }, history: { state: true },
   };
   static styles = css`
-    section, article, form { margin: 1rem 0; }
-    article { border-top: 1px solid var(--divider-color); padding-top: .75rem; overflow-wrap: anywhere; }
+    h3, h4 { margin: 0; }
+    p { margin: .45rem 0; }
+    fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+    .stack { display: grid; gap: .85rem; }
+    .panel, article { border: 1px solid var(--divider-color); border-radius: .75rem;
+      padding: .85rem; min-width: 0; overflow-wrap: anywhere; }
+    .heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+    .primary { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+    .results { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
+    .results button { width: 100%; text-align: start; }
+    .actions { margin-top: .65rem; }
+    details > summary { cursor: pointer; padding-block: .4rem; }
+    details > .grid, details > .row { margin-top: .6rem; }
+    .history-list { max-height: 16rem; overflow: auto; }
     .row { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .65rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; }
     label { display: grid; gap: .25rem; }
     .check { display: flex; align-items: center; gap: .5rem; }
     input, select, button { font: inherit; color: inherit; min-width: 0; padding: .55rem;
@@ -176,6 +195,7 @@ class HeadacheSources extends LitElement {
   }
 
   private edit(source?: Config) {
+    this.closeHistory();
     this.draft = source ? {
       source_id: source.id, entity_id: source.entity_id, attribute: source.attribute,
       category: source.category, unit: source.unit, stale_minutes: source.stale_minutes,
@@ -195,12 +215,21 @@ class HeadacheSources extends LitElement {
   private search(event: SubmitEvent) {
     event.preventDefault();
     const query = String(new FormData(event.currentTarget as HTMLFormElement).get("query") ?? "");
-    void this.run(async () => {
-      const result = await this.send<{ entities: Entity[]; more: boolean }>("search", { query });
-      this.entities = result.entities;
-      this.more = result.more;
-      if (!result.entities.length) this.message = t("No readable entities found.", this.language);
-    });
+    void this.run(() => this.searchEntities(query));
+  }
+
+  private async searchEntities(query: string, weatherOnly = false) {
+    const result = await this.send<{ entities: Entity[]; more: boolean }>("search", { query });
+    this.entities = weatherOnly ? result.entities.filter(({ id }) => id.startsWith("weather.")) : result.entities;
+    this.more = result.more;
+    if (!this.entities.length) this.message = t(weatherOnly
+        ? "No weather entity found. Search for a numeric weather sensor instead."
+        : "No readable entities found.", this.language);
+  }
+
+  private addWeather() {
+    this.edit();
+    void this.run(() => this.searchEntities("weather.", true));
   }
 
   private async loadPreview() {
@@ -241,7 +270,14 @@ class HeadacheSources extends LitElement {
     });
   }
 
+  private closeHistory() {
+    this.historySource = undefined;
+    this.history = undefined;
+  }
+
   private async openHistory(source: Config) {
+    this.draft = undefined;
+    this.current = undefined;
     this.historySource = source.id;
     this.history = undefined;
     this.history = await this.send<History>("history", { source_id: source.id });
@@ -274,27 +310,32 @@ class HeadacheSources extends LitElement {
 
   private historyPanel(source: Config) {
     const snapshot = this.history;
-    return html`<section>
-      <h4>${t("Stored measurements ·", this.language)} ${source.category}</h4>
+    return html`<section class="panel stack">
+      <header class="heading">
+        <h4>${t("Stored measurements ·", this.language)} ${source.category}</h4>
+        <button @click=${this.closeHistory}>${t("Close history", this.language)}</button>
+      </header>
       <p class="muted">${t("The last valid Home Assistant value per UTC hour. Unknown hours remain empty.", this.language)}</p>
       ${snapshot?.groups.length ? html`<ul>
         ${snapshot.groups.map((group) => html`<li>${group.category} · ${group.entity_id}${group.attribute ? ` · ${group.attribute}` : ""}
           · ${group.unit || t("unknown unit", this.language)} · ${group.buckets} ${t("hourly values ·", this.language)} ${stamp(group.first, this.language)} ${t("to", this.language)} ${stamp(group.last, this.language)}</li>`)}
       </ul>
-      <details><summary>${t("Latest", this.language)} ${snapshot.rows.length} ${t("hourly values", this.language)}</summary><ul>
+      <details><summary>${t("Latest", this.language)} ${snapshot.rows.length} ${t("hourly values", this.language)}</summary><ul class="history-list">
         ${snapshot.rows.map((row) => html`<li>${stamp(row.reported_at, this.language)} · ${row.category} · ${row.value.toLocaleString(locale(this.language))}
           ${row.unit} · ${row.provenance === "live" ? t("Live via Home Assistant", this.language) : t("From Recorder", this.language)}</li>`)}
       </ul></details>` : snapshot ? html`<p>${t("No readable measurements are stored for this source.", this.language)}</p>` : nothing}
       ${source.enabled && source.reading.status !== "forbidden" ? html`
+        <details><summary>${t("Fetch Recorder history", this.language)}</summary>
         <form class="row" @submit=${(event: SubmitEvent) => this.backfill(event, source)}>
           <label>${t("Recorder from", this.language)} <input name="start" type="date" required .value=${localDate(-7)}></label>
           <label>${t("Recorder until (exclusive)", this.language)} <input name="end" type="date" required .value=${localDate(1)}></label>
-          <button>${t("Fetch Recorder history", this.language)}</button>
-        </form>` : nothing}
+          <button class="primary">${t("Fetch Recorder history", this.language)}</button>
+        </form></details>` : nothing}
       <div class="row">
         <button @click=${() => this.run(() => this.openHistory(source))}>${t("Refresh history", this.language)}</button>
-        <button @click=${() => this.clearHistory(source)}>${t("Erase stored measurements", this.language)}</button>
-        <button @click=${() => { this.historySource = undefined; this.history = undefined; }}>${t("Close history", this.language)}</button>
+        <details><summary>${t("Manage history", this.language)}</summary>
+          <button @click=${() => this.clearHistory(source)}>${t("Erase stored measurements", this.language)}</button>
+        </details>
       </div>
     </section>`;
   }
@@ -311,19 +352,32 @@ class HeadacheSources extends LitElement {
   private editor(draft: Mapping) {
     const attributes = new Set(this.current?.attributes ?? []);
     if (draft.attribute) attributes.add(draft.attribute);
+    const weatherOptions = Object.entries(weatherMeasurements).filter(([attribute]) => attributes.has(attribute));
     return html`
-      <section>
-        <h4>${draft.source_id ? t("Edit source", this.language) : t("Link source", this.language)}</h4>
-        <form class="row" @submit=${this.search}>
+      <section class="panel stack">
+        <header class="heading">
+          <h4>${draft.source_id ? t("Edit source", this.language) : t("Link source", this.language)}</h4>
+          <button @click=${() => { this.draft = undefined; this.current = undefined; }}>${t("Cancel", this.language)}</button>
+        </header>
+        ${!draft.source_id ? html`<form class="row" @submit=${this.search}>
           <label>${t("Search by name or entity ID", this.language)} <input name="query" maxlength="160"></label>
           <button>${t("Search entities", this.language)}</button>
-        </form>
-        ${this.entities.length ? html`<ul>
+        </form>` : nothing}
+        ${this.entities.length ? html`<ul class="results">
           ${this.entities.map(({ id, name }) => html`<li><button @click=${() => this.run(() => this.selectEntity(id))}>
             ${name} <span class="muted">(${id})</span></button></li>`)}
         </ul>` : nothing}
         ${this.more ? html`<p>${t("Refine your search to see more results.", this.language)}</p>` : nothing}
-        <form @submit=${this.save}>
+        ${!draft.source_id && draft.entity_id.startsWith("weather.") ? html`
+          ${weatherOptions.length ? html`<p>${t("Choose a weather measurement", this.language)}</p>
+            <div class="row">${weatherOptions.map(([attribute, label]) => html`
+              <button type="button" aria-pressed=${draft.attribute === attribute} @click=${() => {
+                this.patch({ attribute, category: t(label, this.language), unit: "" });
+                void this.run(() => this.loadPreview());
+              }}>${t(label, this.language)}</button>`)}</div>`
+            : this.current ? html`<p>${t("This weather entity may expose other numeric attributes. You can also use a separate weather sensor.", this.language)}</p>` : nothing}
+        ` : nothing}
+        <form class="stack" @submit=${this.save}>
           <div class="grid">
             <label>${t("Entity ID", this.language)} <input required maxlength="160" placeholder="${t("sensor.example", this.language)}"
               .value=${live(draft.entity_id)} @change=${(event: Event) => {
@@ -342,6 +396,10 @@ class HeadacheSources extends LitElement {
             </label>
             <label>${t("Custom measurement category", this.language)} <input required maxlength="80" placeholder="${t("For example, sleep duration", this.language)}"
               .value=${live(draft.category)} @input=${(event: Event) => this.patch({ category: (event.target as HTMLInputElement).value })}></label>
+          </div>
+          <label class="check"><input type="checkbox" .checked=${live(draft.collect)}
+            @change=${(event: Event) => this.patch({ collect: (event.target as HTMLInputElement).checked })}>${t("Store new measurements locally", this.language)}</label>
+          <details><summary>${t("Advanced settings", this.language)}</summary><div class="grid">
             <label>${t("Unit (optional)", this.language)} <input maxlength="48" placeholder="${t("Use the Home Assistant unit", this.language)}"
               .value=${live(draft.unit)} @input=${(event: Event) => this.patch({ unit: (event.target as HTMLInputElement).value })}></label>
             <label>${t("Stale after (minutes)", this.language)} <input type="number" min="1" max="10080" required
@@ -349,45 +407,48 @@ class HeadacheSources extends LitElement {
               @input=${(event: Event) => this.patch({ stale_minutes: Number((event.target as HTMLInputElement).value) })}></label>
             <label class="check"><input type="checkbox" .checked=${live(draft.enabled)}
               @change=${(event: Event) => this.patch({ enabled: (event.target as HTMLInputElement).checked })}>${t("Enabled", this.language)}</label>
-            <label class="check"><input type="checkbox" .checked=${live(draft.collect)}
-              @change=${(event: Event) => this.patch({ collect: (event.target as HTMLInputElement).checked })}>${t("Store new measurements locally", this.language)}</label>
-          </div>
-          <div class="row">
-            <button type="button" @click=${() => this.run(() => this.loadPreview())}>${t("View value", this.language)}</button>
-            <button>${t("Save source", this.language)}</button>
-            <button type="button" @click=${() => { this.draft = undefined; this.current = undefined; }}>${t("Cancel", this.language)}</button>
-          </div>
+          </div></details>
           ${this.current ? this.reading(this.current.reading) : nothing}
+          <div class="row">
+            <button class="primary">${t("Save source", this.language)}</button>
+            <button type="button" @click=${() => this.run(() => this.loadPreview())}>${t("View value", this.language)}</button>
+          </div>
         </form>
       </section>`;
   }
 
   render() {
-    return html`<section>
-      <h3>${t("My Home Assistant sources", this.language)}</h3>
-      <p class="muted">${t("Sources are optional. You can see the current Home Assistant value and when it was reported.", this.language)}</p>
+    const source = this.configs.find(({ id }) => id === this.historySource);
+    return html`<section class="stack">
       ${this.error ? html`<p role="alert">${t(this.error, this.language)}</p>` : nothing}
       ${this.message ? html`<p role="status">${this.message}</p>` : nothing}
       ${this.busy ? html`<p role="status">${t("Working…", this.language)}</p>` : nothing}
-      <fieldset ?disabled=${this.busy}>
-        <legend>${t("Linked sources", this.language)}</legend>
-        <div class="row">
-          <button @click=${() => this.edit()}>${t("Add source", this.language)}</button>
-          <button @click=${() => this.run(() => this.reload())}>${t("Refresh sources", this.language)}</button>
-        </div>
-        ${this.configs.length ? this.configs.map((source) => html`<article>
-          <strong>${source.category}</strong>
-          <p>${source.entity_id}${source.attribute ? ` · ${source.attribute}` : ""}</p>
-          ${this.reading(source.reading)}
-          <p class="muted">${source.collect && source.enabled ? t("Local storage on", this.language) : t("Local storage off", this.language)}</p>
+      <fieldset class="stack" aria-label=${t("My Home Assistant sources", this.language)} ?disabled=${this.busy}>
+        ${this.draft ? this.editor(this.draft) : source ? this.historyPanel(source) : html`
           <div class="row">
-            <button @click=${() => this.edit(source)}>${t("Edit source", this.language)}</button>
-            <button @click=${() => this.run(() => this.openHistory(source))}>${t("View history", this.language)}</button>
-            <button @click=${() => this.removeSource(source)}>${t("Delete source", this.language)}</button>
+            <button class="primary" @click=${this.addWeather}>${t("Link weather data", this.language)}</button>
+            <button @click=${() => this.edit()}>${t("Add source", this.language)}</button>
+            <button @click=${() => this.run(() => this.reload())}>${t("Refresh sources", this.language)}</button>
           </div>
-          ${source.id === this.historySource ? this.historyPanel(source) : nothing}
-        </article>`) : html`<p>${t("You have no linked sources yet.", this.language)}</p>`}
-        ${this.draft ? this.editor(this.draft) : nothing}
+          <details><summary>${t("How to use weather data", this.language)}</summary>
+            <p class="muted">${t("For weather analysis, link a weather measurement or a numeric weather sensor. Enable local storage for new readings, or fetch available Recorder history under View history. Then open Analysis and View associations.", this.language)}</p>
+          </details>
+          ${this.configs.length ? this.configs.map((item) => html`<article>
+            <header class="heading">
+              <h4>${item.category}</h4>
+              <span class="muted">${t(item.collect && item.enabled ? "Local storage on" : "Local storage off", this.language)}</span>
+            </header>
+            <p class="muted">${item.entity_id}${item.attribute ? ` · ${item.attribute}` : ""}</p>
+            ${this.reading(item.reading)}
+            <div class="row actions">
+              <button @click=${() => this.run(() => this.openHistory(item))}>${t("View history", this.language)}</button>
+              <button @click=${() => this.edit(item)}>${t("Edit source", this.language)}</button>
+              <details><summary>${t("More actions", this.language)}</summary>
+                <button @click=${() => this.removeSource(item)}>${t("Delete source", this.language)}</button>
+              </details>
+            </div>
+          </article>`) : html`<p>${t("You have no linked sources yet.", this.language)}</p>`}
+        `}
       </fieldset>
     </section>`;
   }

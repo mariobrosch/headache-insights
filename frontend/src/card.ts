@@ -81,11 +81,14 @@ class HeadacheInsightsCard extends LitElement {
       max-width: 32rem; margin-block: .5rem; text-align: center; }
     .calendar-days button { padding: .15rem; }
     .calendar-count { display: inline-block; margin-inline-start: .2rem; min-width: 1.15em;
-      border-radius: .4rem; background: var(--primary-color); color: var(--text-primary-color,#fff); font-size: .75em; }
+      padding-inline: .2em; border-radius: .4rem; border: 1px solid currentColor;
+      background: var(--card-background-color); color: inherit; font-size: .75em; font-weight: 600; }
     .ranges { flex-basis: 100%; }
     .ranges button[aria-pressed="true"] { border-color: var(--primary-color); }
     .calendar-days button[aria-current="date"] { border-color: var(--primary-color); }
-    .calendar-days button[data-pain] { box-shadow: inset 0 -4px var(--pain-color); }
+    .calendar-days button[data-pain] {
+      background: color-mix(in srgb, var(--pain-color) 22%, var(--card-background-color, var(--ha-card-background, Canvas)));
+    }
     [data-pain="none"] { --pain-color: #16a34a; }
     [data-pain="low"] { --pain-color: #b0a414; }
     [data-pain="moderate"] { --pain-color: #ea7b19; }
