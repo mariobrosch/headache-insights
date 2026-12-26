@@ -3,6 +3,12 @@ import { LitElement, css, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 
 const fields = ["category", "location", "symptoms", "prodrome", "factors", "impact", "medication", "relief", "notes"] as const;
+export interface WizardFavorites {
+  symptoms: string[];
+  relief: string[];
+  medication: { name: string; intake: boolean }[];
+}
+
 type MedicationEvent = { name: string; dose: string; unit: string; time: string };
 const emptyIntake = (): MedicationEvent => ({ name: "", dose: "", unit: "", time: "" });
 type Field = typeof fields[number];
@@ -53,7 +59,7 @@ class AttackWizard extends LitElement {
 
   static properties = {
     language: { state: true }, initialDay: {}, intakes: { state: true },
-    episode: { attribute: false }, busy: { type: Boolean }, recent: { attribute: false },
+    episode: { attribute: false }, busy: { type: Boolean }, favorites: { attribute: false },
     step: { state: true }, details: { state: true }, start: { state: true }, end: { state: true },
     pain: { state: true }, advanced: { state: true }, backView: { state: true }, error: { state: true },
   };
@@ -92,6 +98,9 @@ class AttackWizard extends LitElement {
     .eyes i { width: .9rem; height: .3rem; background: var(--divider-color); border-radius: 50%; }
     .point { position: absolute; transform: translate(-50%,-50%); width: 44px; height: 44px; border-radius: 50%;
       text-align: center; font-weight: 600; padding: 0; }
+    .favorites { display: grid; gap: .45rem; margin-block: .75rem; }
+    .favorites h5 { margin: 0; font-size: .95rem; }
+    .favorites button[aria-pressed="true"] { border-color: var(--primary-color); }
     .intake { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
       gap: .5rem; margin-block: .75rem; border: 1px solid var(--divider-color); border-radius: .5rem; padding: .75rem; }
     .intake label { min-width: 0; }
@@ -102,7 +111,7 @@ class AttackWizard extends LitElement {
   initialDay = "";
   episode?: Episode;
   private intakes: MedicationEvent[] = [];
-  recent: string[] = [];
+  favorites?: WizardFavorites;
   busy = false;
   private step = 0;
   private details = Object.fromEntries(fields.map((key) => [key, ""])) as Record<Field, string>;
@@ -212,9 +221,27 @@ class AttackWizard extends LitElement {
       }}></label>`;
   }
 
+  private favoriteChoices(field: Field) {
+    if (!this.favorites) return nothing;
+    const items = field === "medication" ? this.favorites.medication
+      : field === "symptoms" || field === "relief" ? this.favorites[field].map((name) => ({ name, intake: false })) : [];
+    if (!items.length) return nothing;
+    return html`<section class="favorites" aria-labelledby="favorite-options">
+      <h5 id="favorite-options">${t("Personal favorites", this.language)}</h5>
+      <div class="row">${items.map(({ name, intake }) => html`
+        <button aria-pressed=${intake ? nothing : this.selected(field, name)}
+          ?disabled=${this.busy || (intake && this.intakes.length >= 10)} @click=${() => {
+            if (intake) this.intakes = [...this.intakes, { ...emptyIntake(), name }];
+            else this.toggle(field, name);
+          }}>${intake ? t("Add intake of {name}", this.language, { name }) : choiceLabel(name, this.language)}</button>
+      `)}</div>
+    </section>`;
+  }
+
   private tiles(field: Field) {
-    const choices = [...(groups[field] ?? []), ...(field === "medication"
-      ? this.recent.filter((item) => item !== "Geen medicatie").slice(0, 5).map((item) => choice(item, "pill")) : [])];
+    const favorites = field === "symptoms" || field === "relief" ? this.favorites?.[field] ?? [] : [];
+    const choices = (groups[field] ?? []).filter(([label]) =>
+      !favorites.some((item) => item.toLowerCase() === label.toLowerCase()));
     return html`<div class="tiles">${choices.map(([label, icon]) => html`
       <button class="tile" aria-pressed=${this.selected(field, label)} @click=${() => this.toggle(field, label)}>
         <ha-icon icon=${"mdi:" + icon} aria-hidden="true"></ha-icon>${choiceLabel(label, this.language)}</button>`)}</div>`;
@@ -291,9 +318,9 @@ class AttackWizard extends LitElement {
       ${fields.some((key) => key !== "notes" && this.details[key]) ? html`<ul class="summary">
         ${steps.filter(([, key]) => key !== "times" && key !== "pain" && key !== "notes" && this.details[key])
           .map(([label, key]) => html`<li><strong>${t(label, this.language)}</strong> ${this.details[key as Field]}</li>`)}</ul>` : nothing}`;
-    if (field === "medication") return html`${this.medicationIntakes()}${this.tiles(field)}
+    if (field === "medication") return html`${this.favoriteChoices(field)}${this.medicationIntakes()}${this.tiles(field)}
       ${this.text(field, t("Medication notes", this.language))}`;
-    return html`${this.tiles(field)}${this.text(field, field === "category" ? t("Custom attack type", this.language) : t("Your description or additional options", this.language))}`;
+    return html`${this.favoriteChoices(field)}${this.tiles(field)}${this.text(field, field === "category" ? t("Custom attack type", this.language) : t("Your description or additional options", this.language))}`;
   }
 
   render() {

@@ -100,6 +100,12 @@ async def dashboard(hass, connection, msg):
     await dispatch(hass, connection, msg, read_dashboard, msg, hass.config.time_zone)
 
 
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/wizard_favorites"})
+@websocket_api.async_response
+async def wizard_favorites(hass, connection, msg):
+    await dispatch(hass, connection, msg, lambda repository, user: repository.wizard_favorites(user))
+
+
 def read_calendar(repository, user, msg, default_zone):
     zone = local_zone(msg.get("timezone", default_zone))
     try:
@@ -166,6 +172,7 @@ def register_commands(hass):
         websocket_api.async_register_command(hass, import_command(name, handler, schema))
     websocket_api.async_register_command(hass, dashboard)
     websocket_api.async_register_command(hass, calendar)
+    websocket_api.async_register_command(hass, wizard_favorites)
     websocket_api.async_register_command(hass, monthly_report)
     websocket_api.async_register_command(hass, export_csv)
     for action in ("start", "add", "edit", "stop", "delete", "clear"):

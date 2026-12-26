@@ -2,7 +2,9 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from collections import Counter
 import json
+import re
 import os
 from pathlib import Path
 import sqlite3
@@ -126,6 +128,38 @@ class Repository:
                 if pain is not None and (day["max_pain"] is None or pain > day["max_pain"]):
                     day["max_pain"] = pain
         return days
+
+    def wizard_favorites(self, user):
+        """Rank selections by the number of the user's attacks containing them."""
+        from .monthly import distribution
+
+        with self.transaction() as db:
+            profile = self.profile(db, user)
+            episodes = [json.loads(row["data"]) for row in db.execute(
+                "SELECT data FROM episodes WHERE profile_id=? ORDER BY start DESC, id DESC",
+                (profile,),
+            )]
+        favorites = {
+            field: [item["label"] for item in distribution(episodes, field)["items"]]
+            for field in ("symptoms", "relief")
+        }
+        counts = Counter()
+        medication = {}
+        for episode in episodes:
+            used = set()
+            choices = [(name, False) for name in re.split(r"[,\n]", episode["medication"])]
+            choices.extend((entry["name"], True) for entry in episode.get("medication_events", ()))
+            for value, intake in choices:
+                name = value.strip()
+                key = name.casefold()
+                if not key or key in {"geen medicatie", "no medication"}:
+                    continue
+                used.add(key)
+                if key not in medication or (intake and not medication[key]["intake"]):
+                    medication[key] = {"name": name, "intake": intake}
+            counts.update(used)
+        ranked = sorted(counts, key=lambda key: (-counts[key], key))
+        return {**favorites, "medication": [medication[key] for key in ranked[:5]]}
 
     def monthly_report(self, user, month, zone):
         windows = month_windows(month)

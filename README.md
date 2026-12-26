@@ -48,7 +48,8 @@ The card follows your Home Assistant language. English is the default, with a co
   toevoegen** to add an earlier one. The wizard supports quick time choices,
   a pain scale, a 21-zone head map, and optional detail fields. Use the calendar
   to see attack counts by start day, open a day, or add an attack for that date. Log each medication intake
-  with its name, dose, unit, and time. A pain score of zero
+  with its name, dose, unit, and time. The wizard ranks personal favorites for
+  symptoms, medication, and relief measures using your own diary history. A pain score of zero
   counts as a recorded score. A historical attack without an end time has
   unknown duration.
 - **Analyse** (Analysis) contains the selected-period statistics, monthly

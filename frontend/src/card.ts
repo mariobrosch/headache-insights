@@ -7,7 +7,7 @@ import "./csv-import";
 import "./sources";
 import "./pattern-view";
 import "./attack-wizard";
-import type { Episode } from "./attack-wizard";
+import type { Episode, WizardFavorites } from "./attack-wizard";
 import { diaryStyles, recordings } from "./diary-layout";
 import { analysisStyles, analysisView, type Analysis } from "./analysis-view";
 import { reportView, type MonthlyReport } from "./month-report";
@@ -57,7 +57,7 @@ class HeadacheInsightsCard extends LitElement {
   static properties = {
     language: { state: true }, calendarMonth: { state: true }, calendarDay: { state: true }, calendarDays: { state: true }, calendarError: { state: true }, range: { state: true },
     section: { state: true }, patternNotice: { state: true }, showingPatterns: { state: true }, showingReport: { state: true }, monthlyReport: { state: true },
-    data: { state: true }, editor: { state: true }, error: { state: true },
+    data: { state: true }, editor: { state: true }, favorites: { state: true }, error: { state: true },
     busy: { state: true }, tick: { state: true }, importing: { state: true }, exportMessage: { state: true }, showingSources: { state: true },
   };
   static styles = [analysisStyles, diaryStyles, css`
@@ -108,6 +108,7 @@ class HeadacheInsightsCard extends LitElement {
   private timer?: ReturnType<typeof setInterval>;
   private data?: Dashboard;
   private editor?: Episode | "new";
+  private favorites?: WizardFavorites;
   private error = "";
   private busy = false;
   private importing = false;
@@ -170,6 +171,7 @@ class HeadacheInsightsCard extends LitElement {
     this.section = "diary";
     this.data = undefined;
     this.editor = undefined;
+    this.favorites = undefined;
     this.error = "";
     this.busy = false;
     this.filters = undefined;
@@ -366,10 +368,8 @@ class HeadacheInsightsCard extends LitElement {
   private editForm() {
     if (!this.editor) return nothing;
     const existing = this.editor === "new" ? undefined : this.editor;
-    const recent = [...new Set((this.data?.episodes ?? []).flatMap((episode) =>
-      episode.medication.split(/[,\n]/).map((item) => item.trim()).filter(Boolean)))];
     return keyed(existing?.id ?? "new", html`<headache-attack-wizard .language=${this.language}
-      .initialDay=${existing ? "" : this.calendarDay} .episode=${existing} .recent=${recent} .busy=${this.busy}
+      .initialDay=${existing ? "" : this.calendarDay} .episode=${existing} .favorites=${this.favorites} .busy=${this.busy}
       @attack-save=${(event: CustomEvent<{action: string; args: object}>) =>
         this.mutate(event.detail.action, event.detail.args)}
       @attack-cancel=${() => { this.editor = undefined; }}>
@@ -417,6 +417,11 @@ class HeadacheInsightsCard extends LitElement {
 
   private edit(record: Episode | "new") {
     this.editor = record;
+    this.favorites = undefined;
+    const generation = this.generation;
+    void this.request<WizardFavorites>("wizard_favorites", {}).then((favorites) => {
+      if (generation === this.generation && this.editor === record) this.favorites = favorites;
+    }).catch(() => undefined);
     void this.updateComplete.then(() => {
       this.renderRoot.querySelector("headache-attack-wizard")?.scrollIntoView({ block: "nearest" });
     });
