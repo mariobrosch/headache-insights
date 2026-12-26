@@ -7,7 +7,7 @@ export function dateKey(date: Date): string {
 }
 
 export function calendarView(
-  month: string, selected: string, busy: boolean, language: Language,
+  month: string, selected: string, counts: Record<string, number>, busy: boolean, language: Language,
   navigate: (month: string) => void, select: (day: string) => void,
 ) {
   const today = dateKey(new Date());
@@ -32,8 +32,11 @@ export function calendarView(
         const day = index - blanks + 1;
         const date = new Date(first.getFullYear(), first.getMonth(), day, 12);
         const key = dateKey(date);
-        return html`<button aria-label=${dayFormat.format(date)} aria-current=${ifDefined(key === today ? "date" : undefined)}
-          aria-pressed=${selected === key} ?disabled=${busy || key > today} @click=${() => select(key)}>${day}</button>`;
+        const count = counts[key];
+        const description = count ? dayFormat.format(date) + " · " +
+          t(count === 1 ? "1 attack start" : "{count} attack starts", language, { count }) : dayFormat.format(date);
+        return html`<button aria-label=${description} aria-current=${ifDefined(key === today ? "date" : undefined)}
+          aria-pressed=${selected === key} ?disabled=${busy || key > today} @click=${() => select(key)}>${day}${count ? html`<span class="calendar-count" aria-hidden="true">${count}</span>` : ""}</button>`;
       })}
     </div>`;
 }

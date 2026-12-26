@@ -1,6 +1,7 @@
 import { languageFor, locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
 import { calendarView, dateKey } from "./calendar-view";
+import { live } from "lit/directives/live.js";
 import { keyed } from "lit/directives/keyed.js";
 import "./csv-import";
 import "./sources";
@@ -19,6 +20,8 @@ interface Hass {
   states?: Readonly<Record<string, object>>;
   callWS<T>(message: object): Promise<T>;
 }
+const ranges = [[1, "Past month"], [3, "Past 3 months"], [6, "Past 6 months"], [12, "Past year"], [0, "All time"]] as const;
+
 interface PatternNotice { category: string; direction: "higher" | "lower"; cases: number; references: number }
 interface Dashboard {
   episodes: Episode[];
@@ -52,7 +55,7 @@ class HeadacheInsightsCard extends LitElement {
   language: Language = "en";
 
   static properties = {
-    language: { state: true }, calendarMonth: { state: true }, calendarDay: { state: true },
+    language: { state: true }, calendarMonth: { state: true }, calendarDay: { state: true }, calendarCounts: { state: true }, calendarError: { state: true }, range: { state: true },
     section: { state: true }, patternNotice: { state: true }, showingPatterns: { state: true }, showingReport: { state: true }, monthlyReport: { state: true },
     data: { state: true }, editor: { state: true }, error: { state: true },
     busy: { state: true }, tick: { state: true }, importing: { state: true }, exportMessage: { state: true }, showingSources: { state: true },
@@ -73,10 +76,14 @@ class HeadacheInsightsCard extends LitElement {
     button { min-height: 44px; cursor: pointer; }
     button:disabled { opacity: .6; cursor: default; }
     .primary { background: var(--primary-color); color: var(--text-primary-color,#fff); }
-    .calendar-controls { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .calendar-controls { max-width: 32rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
     .calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem;
       max-width: 32rem; margin-block: .5rem; text-align: center; }
     .calendar-days button { padding: .15rem; }
+    .calendar-count { display: inline-block; margin-inline-start: .2rem; min-width: 1.15em;
+      border-radius: .4rem; background: var(--primary-color); color: var(--text-primary-color,#fff); font-size: .75em; }
+    .ranges { flex-basis: 100%; }
+    .ranges button[aria-pressed="true"] { border-color: var(--primary-color); }
     .calendar-days button[aria-current="date"] { border-color: var(--primary-color); }
     .calendar-days button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color,#fff); }
     .muted { color: var(--secondary-text-color); }
@@ -107,6 +114,11 @@ class HeadacheInsightsCard extends LitElement {
   private tick = Date.now();
   private calendarMonth?: string;
   private calendarDay = "";
+  private calendarCounts: Record<string, number> = {};
+  private calendarError = false;
+  private calendarOpen = false;
+  private calendarRequest = 0;
+  private range?: number;
   private filters?: { from: string; until: string; category: string };
   private readonly zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -150,6 +162,11 @@ class HeadacheInsightsCard extends LitElement {
     this.error = "";
     this.busy = false;
     this.filters = undefined;
+    this.range = undefined;
+    this.calendarOpen = false;
+    this.calendarCounts = {};
+    this.calendarError = false;
+    this.calendarRequest++;
     this.calendarDay = "";
     this.calendarMonth = undefined;
     this.importing = false;
@@ -184,7 +201,7 @@ class HeadacheInsightsCard extends LitElement {
 
   private async fetchPage(valid: () => boolean, last?: Episode) {
     const data = await this.request<Dashboard>("dashboard", {
-      ...this.period(), timezone: this.zone, ...(last ? { cursor: [last.start, last.id] } : {}),
+      ...this.period(), ...(this.range === 0 ? { all_time: true } : {}), timezone: this.zone, ...(last ? { cursor: [last.start, last.id] } : {}),
     });
     if (!valid()) return;
     if (last && this.data) {
@@ -193,6 +210,7 @@ class HeadacheInsightsCard extends LitElement {
     }
     this.tick = Date.now();
     this.data = data;
+    if (!last && this.calendarOpen) void this.loadCalendar();
     if (!this.patternsChecked) void this.checkPatternNotice();
     if (!last && this.showingReport && this.monthlyReport) {
       await this.fetchMonthlyReport(valid, this.monthlyReport.month);
@@ -350,11 +368,16 @@ class HeadacheInsightsCard extends LitElement {
   private filtersSubmit(event: SubmitEvent) {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
-    this.calendarDay = "";
-    this.filters = {
-      from: String(form.get("from")), until: String(form.get("until")),
-      category: String(form.get("category")).trim(),
-    };
+    const from = String(form.get("from"));
+    const until = String(form.get("until"));
+    const previous = this.period();
+    if (from !== previous.from || until !== previous.until) {
+      this.range = undefined;
+      this.calendarDay = "";
+      this.calendarMonth = undefined;
+      this.calendarCounts = {};
+    }
+    this.filters = { from, until, category: String(form.get("category")).trim() };
     void this.load();
   }
 
@@ -388,20 +411,63 @@ class HeadacheInsightsCard extends LitElement {
     });
   }
 
+  private selectRange(months: number, category: string) {
+    const today = new Date();
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12);
+    const start = new Date(tomorrow.getFullYear(), tomorrow.getMonth() - months, 1, 12);
+    const lastDay = new Date(start.getFullYear(), start.getMonth() + 1, 0, 12).getDate();
+    start.setDate(Math.min(tomorrow.getDate(), lastDay));
+    this.calendarDay = "";
+    this.calendarMonth = undefined;
+    this.calendarCounts = {};
+    this.range = months;
+    this.filters = { from: months ? dateKey(start) : "1900-01-01", until: dateKey(tomorrow), category };
+    void this.load();
+  }
+
   private renderFilters() {
     const period = this.period();
     return html`<form class="row filters" ?hidden=${this.section === "data"} @submit=${this.filtersSubmit}>
-      <label>${t("From", this.language)} <input type="date" name="from" required .value=${period.from}></label>
-      <label>${t("Until (exclusive)", this.language)} <input type="date" name="until" required .value=${period.until}></label>
-      <label>Type <input name="category" maxlength="300" .value=${period.category}></label>
+      <div class="row ranges" role="group" aria-label=${t("Quick date ranges", this.language)}>
+        ${ranges.map(([months, label]) => html`<button type="button" aria-pressed=${this.range === months}
+          ?disabled=${this.busy} @click=${(event: Event) => {
+            const form = (event.currentTarget as HTMLButtonElement).form!;
+            this.selectRange(months, String(new FormData(form).get("category")).trim());
+          }}>${t(label, this.language)}</button>`)}
+      </div>
+      <label>${t("From", this.language)} <input type="date" name="from" required .value=${live(period.from)}></label>
+      <label>${t("Until (exclusive)", this.language)} <input type="date" name="until" required .value=${live(period.until)}></label>
+      <label>Type <input name="category" maxlength="300" .value=${live(period.category)}></label>
       <button ?disabled=${this.busy}>${t("Apply filter", this.language)}</button>
     </form>`;
+  }
+
+  private activeCalendarMonth() {
+    return this.calendarMonth ?? (this.range === 0 ? dateKey(new Date()) : this.period().from).slice(0, 7);
+  }
+
+  private async loadCalendar() {
+    const id = ++this.calendarRequest;
+    this.calendarError = false;
+    try {
+      const counts = await this.request<Record<string, number>>("calendar", {
+        month: this.activeCalendarMonth(), timezone: this.zone, category: this.period().category,
+      });
+      if (id === this.calendarRequest) this.calendarCounts = counts;
+    } catch {
+      if (id === this.calendarRequest) {
+        this.calendarCounts = {};
+        this.calendarError = true;
+      }
+    }
   }
 
   private selectCalendarDay(day: string) {
     const next = new Date(day + "T12:00:00");
     next.setDate(next.getDate() + 1);
     this.calendarDay = day;
+    this.range = undefined;
+    this.calendarMonth = day.slice(0, 7);
     this.filters = { from: day, until: dateKey(next), category: this.period().category };
     void this.load();
   }
@@ -425,9 +491,17 @@ class HeadacheInsightsCard extends LitElement {
         </div>
         ${this.editForm()}
       </section>
-      <details class="feature"><summary>${t("Calendar", this.language)}</summary>
-        ${calendarView(this.calendarMonth ?? this.period().from.slice(0, 7), this.calendarDay, this.busy,
-          this.language, (month) => { this.calendarMonth = month; }, (day) => this.selectCalendarDay(day))}
+      <details class="feature" @toggle=${(event: Event) => {
+        this.calendarOpen = (event.currentTarget as HTMLDetailsElement).open;
+        if (this.calendarOpen) void this.loadCalendar();
+      }}><summary>${t("Calendar", this.language)}</summary>
+        ${calendarView(this.activeCalendarMonth(), this.calendarDay, this.calendarCounts, this.busy,
+          this.language, (month) => {
+            this.calendarMonth = month;
+            this.calendarCounts = {};
+            void this.loadCalendar();
+          }, (day) => this.selectCalendarDay(day))}
+        ${this.calendarError ? html`<p role="status">${t("Could not load calendar counts.", this.language)}</p>` : nothing}}
         ${this.calendarDay ? html`<button ?disabled=${this.busy} @click=${() => this.edit("new")}>
           ${t("Log attack on selected day", this.language)}</button>` : nothing}
       </details>
@@ -442,7 +516,8 @@ class HeadacheInsightsCard extends LitElement {
   private renderAnalysis(data: Dashboard, generation: number) {
     return html`<div class="panel" ?hidden=${this.section !== "analysis"}>
       <div class="feature">${this.stats(data.stats)}</div>
-      ${data.analysis ? html`<div class="feature panel">${analysisView(data.analysis, this.language)}</div>` : nothing}
+      ${data.analysis ? html`<div class="feature panel">${analysisView(data.analysis, this.language)}</div>`
+        : this.range === 0 ? html`<p>${t("Choose a shorter date range for period comparison.", this.language)}</p>` : nothing}
       <section class="feature">
         <h3>${t("Exploratory associations", this.language)}</h3>
         <button aria-expanded=${this.showingPatterns} @click=${() => { this.showingPatterns = !this.showingPatterns; }}>

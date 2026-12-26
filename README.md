@@ -30,7 +30,10 @@ services → Add integration**.
 ### Add the dashboard card
 
 In **Settings → Dashboards → Resources**, register
-`/headache_insights/card.js` as a **JavaScript module**. Enable Advanced mode
+`/headache_insights/loader.js` as a **JavaScript module**. The loader uses
+the installed version automatically when the dashboard is opened after an
+update and Home Assistant restart. Replace any existing Headache Insights
+resource pointing to `card.js` with the loader URL once. Enable Advanced mode
 in your Home Assistant profile if the Resources menu is hidden. Add the
 **Headache Insights** card to a dashboard or use the card type
 `custom:headache-insights-card` in the YAML editor.
@@ -44,7 +47,7 @@ The card follows your Home Assistant language. English is the default, with a co
   table. Start and stop an attack in real time, or use **Aanval achteraf
   toevoegen** to add an earlier one. The wizard supports quick time choices,
   a pain scale, a 21-zone head map, and optional detail fields. Use the calendar
-  to view a day or add an attack for that date. Log each medication intake
+  to see attack counts by start day, open a day, or add an attack for that date. Log each medication intake
   with its name, dose, unit, and time. A pain score of zero
   counts as a recorded score. A historical attack without an end time has
   unknown duration.
@@ -118,6 +121,9 @@ update. Units are stored as supplied. The limit is 4,000 measurements per
 file. **Eerdere batches** can undo imports while the affected versions remain
 unchanged. CSV measurements retain their original timestamps and are stored
 separately from both hourly HA source history and headache records.
+
+The quick date filters cover the past month, three months, six months, a
+year, or your full history. Choose a bounded range to compare periods.
 
 ## Export your diary
 

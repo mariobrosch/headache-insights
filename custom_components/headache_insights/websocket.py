@@ -1,6 +1,6 @@
 """Authenticated entry points. Owner scope comes exclusively from HA auth."""
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from functools import partial
 import sqlite3
 
@@ -67,7 +67,12 @@ def read_dashboard(repository, user, msg, default_zone):
     try:
         first = date.fromisoformat(msg["from"])
         last = date.fromisoformat(msg["until"])
-        if not (1900 <= first.year <= 2200 and 0 < (last - first).days <= 366):
+        all_time = msg.get("all_time", False)
+        if all_time:
+            first = date(1900, 1, 1)
+            last = datetime.now(zone).date() + timedelta(days=1)
+        if not (1900 <= first.year <= 2200 and 0 < (last - first).days and
+                (all_time or (last - first).days <= 366)):
             raise ValueError
         begin = datetime.combine(first, time.min, zone).timestamp()
         end = datetime.combine(last, time.min, zone).timestamp()
@@ -76,7 +81,7 @@ def read_dashboard(repository, user, msg, default_zone):
     cursor = tuple(msg["cursor"]) if "cursor" in msg else None
     return repository.dashboard(
         user, begin, end, zone, msg.get("limit", 25), cursor, msg.get("category", ""),
-        (first, last) if cursor is None else None,
+        (first, last) if cursor is None and not all_time else None,
     )
 
 
@@ -87,11 +92,34 @@ def read_dashboard(repository, user, msg, default_zone):
     vol.Optional("timezone"): vol.All(str, vol.Length(max=100)),
     vol.Optional("limit"): vol.All(int, vol.Range(min=1, max=100)),
     vol.Optional("cursor"): vol.ExactSequence((vol.Coerce(float), IDENTIFIER)),
+    vol.Optional("all_time"): bool,
     vol.Optional("category"): vol.All(str, vol.Length(max=300)),
 })
 @websocket_api.async_response
 async def dashboard(hass, connection, msg):
     await dispatch(hass, connection, msg, read_dashboard, msg, hass.config.time_zone)
+
+
+def read_calendar(repository, user, msg, default_zone):
+    zone = local_zone(msg.get("timezone", default_zone))
+    try:
+        first = date.fromisoformat(msg["month"] + "-01")
+        if not 1900 <= first.year <= 2200:
+            raise ValueError
+    except ValueError:
+        raise DiaryError("invalid_period") from None
+    return repository.calendar_days(user, first, month_start(first, 1), zone, msg.get("category", ""))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/calendar",
+    vol.Required("month"): vol.Match(r"^[0-9]{4}-[0-9]{2}\Z"),
+    vol.Optional("timezone"): vol.All(str, vol.Length(max=100)),
+    vol.Optional("category"): vol.All(str, vol.Length(max=300)),
+})
+@websocket_api.async_response
+async def calendar(hass, connection, msg):
+    await dispatch(hass, connection, msg, read_calendar, msg, hass.config.time_zone)
 
 
 @websocket_api.websocket_command({
@@ -137,6 +165,7 @@ def register_commands(hass):
     for name, (handler, schema) in COMMANDS.items():
         websocket_api.async_register_command(hass, import_command(name, handler, schema))
     websocket_api.async_register_command(hass, dashboard)
+    websocket_api.async_register_command(hass, calendar)
     websocket_api.async_register_command(hass, monthly_report)
     websocket_api.async_register_command(hass, export_csv)
     for action in ("start", "add", "edit", "stop", "delete", "clear"):

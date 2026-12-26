@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import shutil
@@ -36,7 +37,13 @@ async def login(client, token):
 
 async def verify(hass, tokens: dict[str, str]):
     async with ClientSession() as client:
-        response = await client.get("http://127.0.0.1:8123/headache_insights/card.js")
+        base_url = "http://127.0.0.1:8123"
+        async with client.get(base_url + "/headache_insights/loader.js") as loader:
+            assert loader.status == 200 and loader.headers["Cache-Control"] == "no-store"
+            version = json.loads((ROOT / "custom_components" / DOMAIN / "manifest.json").read_text())["version"]
+            bundle = f"/headache_insights/card.js?v={version}"
+            assert await loader.text() == f'import "{bundle}";\n'
+        response = await client.get(base_url + bundle)
         assert response.status == 200 and b"headache-insights-card" in await response.read()
         async with (
             await login(client, tokens["a"]) as a,
@@ -68,6 +75,13 @@ async def verify(hass, tokens: dict[str, str]):
             override = await call(b, 8, DOMAIN + "/export_csv", user_id="a")
             assert not override["success"], override
             await verify_import(a, b)
+            month = TODAY.isoformat()[:7]
+            days = await call(a, 20, DOMAIN + "/calendar", month=month, timezone="UTC")
+            assert days["result"] == {TODAY.isoformat(): 1}, days
+            private = await call(b, 20, DOMAIN + "/calendar", month=month, timezone="UTC")
+            assert private["result"] == {}, private
+            history = await call(a, 21, DOMAIN + "/dashboard", **PERIOD, all_time=True)
+            assert history["result"]["stats"]["records"] == 1, history
             assert not [state for state in hass.states.async_all() if DOMAIN in state.entity_id]
             return record["id"]
 

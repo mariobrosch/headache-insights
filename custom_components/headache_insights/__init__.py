@@ -1,12 +1,17 @@
 """Headache Insights Home Assistant integration."""
 
+import json
 from pathlib import Path
+from urllib.parse import urlencode
 
-from homeassistant.components.http import StaticPathConfig
+from aiohttp.web import Response
+
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.loader import async_get_integration
 
 from .models import DiaryError
 from .repository import Repository
@@ -16,9 +21,30 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = "/headache_insights/card.js"
 
 
+class CardLoaderView(HomeAssistantView):
+    """Serve a fresh module URL for the installed integration version."""
+
+    url = "/headache_insights/loader.js"
+    name = "headache_insights:card_loader"
+    requires_auth = False
+
+    def __init__(self, version: str) -> None:
+        bundle = f"{CARD_URL}?{urlencode({'v': version})}"
+        self.module = f"import {json.dumps(bundle)};\n"
+
+    async def get(self, request) -> Response:
+        return Response(
+            text=self.module,
+            content_type="text/javascript",
+            headers={"Cache-Control": "no-store"},
+        )
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     from .websocket import register_commands
 
+    integration = await async_get_integration(hass, DOMAIN)
+    hass.http.register_view(CardLoaderView(integration.manifest["version"]))
     register_commands(hass)
     await hass.http.async_register_static_paths([
         StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / "card.js"), False)

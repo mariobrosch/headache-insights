@@ -106,6 +106,22 @@ class Repository:
             """, (profile, end, begin, begin, include_active)).fetchall()
         return [self.record(row) for row in rows]
 
+    def calendar_days(self, user, first, last, zone, category):
+        """Count attack starts by local calendar day for the signed-in user."""
+        counts = {}
+        with self.transaction() as db:
+            profile = self.profile(db, user)
+            rows = db.execute("""
+                SELECT start, data FROM episodes WHERE profile_id = ?
+                AND start >= ? AND start < ?
+            """, (profile, midnight(first, zone), midnight(last, zone)))
+            for row in rows:
+                if category and json.loads(row["data"])["category"] != category:
+                    continue
+                key = datetime.fromtimestamp(row["start"], zone).date().isoformat()
+                counts[key] = counts.get(key, 0) + 1
+        return counts
+
     def monthly_report(self, user, month, zone):
         windows = month_windows(month)
         begin = midnight(windows[-1].start, zone)
