@@ -30,6 +30,10 @@ class ExportTests(unittest.TestCase):
             "a", "2025-10-26T02:25:00.123456+02:00", end="2025-10-26T02:25+01:00",
             pain=0, category="- synthetisch", notes="'=2+2, tekst\n" + "é" * 3985,
             symptoms='@dummy, "test"', factors="=NA()",
+            medication_events=[
+                {"name": "Synthetic A", "dose": "1", "unit": "test", "time": "2025-10-26T02:25:00+02:00"},
+                {"name": "Synthetic A", "dose": "2", "unit": "test", "time": "2025-10-26T02:25:00+01:00"},
+            ],
         )
         self.add("a", "2025-10-28T09:00", pain=1e-20)
         self.add("b", "2025-10-27T09:00", notes="andere eigenaar")
@@ -59,6 +63,8 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(record["notes"], row["notes"][1:])
         self.assertEqual(record["symptoms"], '@dummy, "test"')
         self.assertEqual(record["factors"], "=NA()")
+        self.assertEqual([entry["time"] for entry in record["medication_events"]],
+                         ["2025-10-26T02:25:00+02:00", "2025-10-26T02:25:00+01:00"])
         result = batches.commit(self.repo, "c", payload | {"token": preview["token"]}, "UTC")
         self.assertEqual(result["created"], 2)
         self.assertEqual(batches.preview(self.repo, "c", payload, "UTC")["counts"], {"duplicate": 2})

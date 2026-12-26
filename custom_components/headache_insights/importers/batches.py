@@ -178,7 +178,10 @@ def frozen_rules(rules, detected, default_zone, mapping):
 
 def content_key(record):
     keys = ("start", "end", "status", "pain", *DETAILS)
-    return fingerprint([record[key] for key in keys])
+    values = [record[key] for key in keys]
+    if record.get("medication_events"):
+        values.append(record["medication_events"])
+    return fingerprint(values)
 
 
 def plausible(record, current):

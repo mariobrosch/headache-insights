@@ -3,9 +3,12 @@ import { LitElement, css, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 
 const fields = ["category", "location", "symptoms", "prodrome", "factors", "impact", "medication", "relief", "notes"] as const;
+type MedicationEvent = { name: string; dose: string; unit: string; time: string };
+const emptyIntake = (): MedicationEvent => ({ name: "", dose: "", unit: "", time: "" });
 type Field = typeof fields[number];
 export type Episode = Record<Field, string> & {
   id: string; version: number; start: number; end: number | null;
+  medication_events?: MedicationEvent[];
   pain: number | null; status: "active" | "closed" | "unknown";
 };
 type Choice = [string, string];
@@ -28,9 +31,15 @@ const steps = [
   ["Notes and summary", "notes"],
 ] as const;
 const regions = {
-  front: [["Slaap rechts", 22, 38], ["Voorhoofd", 50, 23], ["Slaap links", 78, 38],
-    ["Rond oog rechts", 35, 48], ["Rond oog links", 65, 48], ["Kaak rechts", 33, 73], ["Kaak links", 67, 73]],
-  back: [["Achterhoofd rechts", 65, 32], ["Achterhoofd links", 35, 32], ["Nek rechts", 63, 81], ["Nek links", 37, 81]],
+  front: [
+    ["Kruin voor", 50, 5], ["Slaap rechts", 22, 24], ["Voorhoofd", 50, 24], ["Slaap links", 78, 24],
+    ["Rond oog rechts", 21, 43], ["Neusbrug", 50, 43], ["Rond oog links", 79, 43],
+    ["Wang rechts", 21, 62], ["Wang links", 79, 62], ["Kaak rechts", 21, 81], ["Kin", 50, 81], ["Kaak links", 79, 81],
+  ],
+  back: [
+    ["Kruin achter", 50, 5], ["Achterhoofd rechts", 78, 25], ["Achterhoofd midden", 50, 36], ["Achterhoofd links", 22, 25],
+    ["Achter oor rechts", 79, 52], ["Achter oor links", 21, 52], ["Nek rechts", 78, 81], ["Nek midden", 50, 81], ["Nek links", 22, 81],
+  ],
 } as const;
 const time = (stamp: number) => new Date(stamp * 1000).toISOString();
 const localTime = (stamp: number) => {
@@ -43,7 +52,7 @@ class AttackWizard extends LitElement {
   language: Language = "en";
 
   static properties = {
-    language: { state: true },
+    language: { state: true }, initialDay: {}, intakes: { state: true },
     episode: { attribute: false }, busy: { type: Boolean }, recent: { attribute: false },
     step: { state: true }, details: { state: true }, start: { state: true }, end: { state: true },
     pain: { state: true }, advanced: { state: true }, backView: { state: true }, error: { state: true },
@@ -74,7 +83,7 @@ class AttackWizard extends LitElement {
     ha-icon { flex: 0 0 auto; color: var(--primary-color); --mdc-icon-size: 21px; }
     .score { font-size: 1.65rem; font-weight: 650; }
     .scale { justify-content: space-between; }
-    .head { position: relative; width: min(100%, 14rem); height: 14rem; margin: .75rem auto; }
+    .head { position: relative; width: min(95%, 17rem); height: 16rem; margin: .75rem auto; }
     .face { position: absolute; inset: .25rem 18% 18%; border: 2px solid var(--primary-color);
       border-radius: 48% 48% 43% 43%; background: color-mix(in srgb, var(--primary-color) 12%, var(--card-background-color)); }
     .neck { position: absolute; bottom: .1rem; left: 36%; width: 28%; height: 28%; border: 2px solid var(--primary-color);
@@ -83,11 +92,16 @@ class AttackWizard extends LitElement {
     .eyes i { width: .9rem; height: .3rem; background: var(--divider-color); border-radius: 50%; }
     .point { position: absolute; transform: translate(-50%,-50%); width: 44px; height: 44px; border-radius: 50%;
       text-align: center; font-weight: 600; padding: 0; }
+    .intake { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+      gap: .5rem; margin-block: .75rem; border: 1px solid var(--divider-color); border-radius: .5rem; padding: .75rem; }
+    .intake label { min-width: 0; }
     .locations { justify-content: center; }
     .summary { overflow-wrap: anywhere; }
   `;
 
+  initialDay = "";
   episode?: Episode;
+  private intakes: MedicationEvent[] = [];
   recent: string[] = [];
   busy = false;
   private step = 0;
@@ -103,7 +117,11 @@ class AttackWizard extends LitElement {
 
   protected firstUpdated() {
     const current = this.episode;
-    if (!current) return;
+    if (!current) {
+      if (this.initialDay) this.start = this.initialDay + "T00:00";
+      return;
+    }
+    this.intakes = current.medication_events ?? [];
     this.start = localTime(current.start);
     this.startExact = time(current.start);
     if (current.end !== null) {
@@ -168,10 +186,15 @@ class AttackWizard extends LitElement {
       this.error = t("Choose a start time first.", this.language);
       return;
     }
+    if (this.intakes.some((entry) => Object.values(entry).some((value) => !value.trim()))) {
+      this.step = steps.findIndex(([, field]) => field === "medication");
+      this.error = t("Enter a name, dose, unit and time for each intake. The time cannot be in the future.", this.language);
+      return;
+    }
     const current = this.episode;
     const end = this.endExact || this.end.trim();
     const episode = {
-      ...this.details, start: this.startExact || this.start.trim(), ...(end ? { end } : {}),
+      ...this.details, medication_events: this.intakes, start: this.startExact || this.start.trim(), ...(end ? { end } : {}),
       status: current?.status === "active" ? "active" : end ? "closed" : "unknown", pain: this.pain,
     };
     this.dispatchEvent(new CustomEvent("attack-save", { detail: {
@@ -201,6 +224,29 @@ class AttackWizard extends LitElement {
     return html`<label>${label}<textarea maxlength=${field === "notes" ? 4000 : 300} rows=${field === "notes" ? 4 : 2}
       .value=${live(this.details[field])} @input=${(event: Event) =>
         this.setDetails(field, (event.target as HTMLTextAreaElement).value)}></textarea></label>`;
+  }
+
+  private medicationIntakes() {
+    const labels = { name: "Medication name", dose: "Dose", unit: "Unit", time: "Time taken" };
+    const limits = { name: 80, dose: 24, unit: 24, time: 40 };
+    return html`
+      ${this.intakes.map((entry, index) => html`<fieldset class="intake">
+        <legend>${t("Intake", this.language)} ${index + 1}</legend>
+        ${(Object.keys(labels) as (keyof MedicationEvent)[]).map((field) => html`
+          <label>${t(labels[field], this.language)}
+            <input type=${field === "time" ? "datetime-local" : "text"} maxlength=${limits[field]}
+              .value=${field === "time" && /(?:Z|[+-]\d{2}:\d{2})$/.test(entry.time)
+                ? localTime(Date.parse(entry.time) / 1000) : entry[field]}
+              @input=${(event: Event) => {
+                const value = (event.target as HTMLInputElement).value;
+                this.intakes = this.intakes.map((item, position) => position === index ? { ...item, [field]: value } : item);
+              }}>
+          </label>`)}
+        <button @click=${() => { this.intakes = this.intakes.filter((_, position) => position !== index); }}>
+          ${t("Remove intake", this.language)}</button>
+      </fieldset>`)}
+      <button ?disabled=${this.intakes.length >= 10}
+        @click=${() => { this.intakes = [...this.intakes, emptyIntake()]; }}>${t("Add intake", this.language)}</button>`;
   }
 
   private content(field: typeof steps[number][1]) {
@@ -240,11 +286,14 @@ class AttackWizard extends LitElement {
       ${this.text("notes", t("Note (optional)", this.language))}
       <p class="summary">${this.start || t("Start time missing", this.language)} · ${this.end || (this.episode?.status === "active" ? t("Still ongoing", this.language) : t("End time unknown", this.language))}
         ${t("· Pain score:", this.language)} ${this.pain ?? t("Not entered", this.language)}</p>
+      ${this.intakes.length ? html`<ul class="summary">${this.intakes.map((entry) =>
+        html`<li>${entry.name} · ${entry.dose} ${entry.unit} · ${entry.time}</li>`)}</ul>` : nothing}
       ${fields.some((key) => key !== "notes" && this.details[key]) ? html`<ul class="summary">
         ${steps.filter(([, key]) => key !== "times" && key !== "pain" && key !== "notes" && this.details[key])
           .map(([label, key]) => html`<li><strong>${t(label, this.language)}</strong> ${this.details[key as Field]}</li>`)}</ul>` : nothing}`;
-    return html`${this.tiles(field)}${this.text(field, field === "medication"
-      ? t("What you took (name and optional dose)", this.language) : field === "category" ? t("Custom attack type", this.language) : t("Your description or additional options", this.language))}`;
+    if (field === "medication") return html`${this.medicationIntakes()}${this.tiles(field)}
+      ${this.text(field, t("Medication notes", this.language))}`;
+    return html`${this.tiles(field)}${this.text(field, field === "category" ? t("Custom attack type", this.language) : t("Your description or additional options", this.language))}`;
   }
 
   render() {

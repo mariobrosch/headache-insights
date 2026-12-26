@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from math import isfinite
+import json
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -47,6 +48,30 @@ def instant(value, zone=None):
         raise DiaryError("invalid_time") from None
 
 
+MAX_MEDICATION_EVENTS = 10
+MEDICATION_FIELDS = {"name": 80, "dose": 24, "unit": 24, "time": 40}
+
+
+def medication_events(value, zone, now):
+    if not isinstance(value, list) or len(value) > MAX_MEDICATION_EVENTS:
+        raise DiaryError("invalid_medication_event")
+    result = []
+    for entry in value:
+        if not isinstance(entry, dict) or set(entry) != MEDICATION_FIELDS.keys() or any(
+            not isinstance(entry[key], str) or not entry[key].strip() or len(entry[key]) > limit
+            for key, limit in MEDICATION_FIELDS.items()
+        ):
+            raise DiaryError("invalid_medication_event")
+        taken = instant(entry["time"], zone)
+        if taken > now:
+            raise DiaryError("invalid_medication_event")
+        result.append({**{key: entry[key].strip() for key in ("name", "dose", "unit")},
+                       "time": taken.isoformat()})
+    if len(json.dumps(result, ensure_ascii=False)) > 4000:
+        raise DiaryError("invalid_medication_event")
+    return result
+
+
 def episode(payload, zone, now):
     start = instant(payload.get("start", now.astimezone(zone).isoformat()), zone)
     end_input = payload.get("end")
@@ -59,7 +84,9 @@ def episode(payload, zone, now):
     pain = payload.get("pain")
     if pain is not None and (not isfinite(pain) or not 0 <= pain <= 10):
         raise DiaryError("invalid_pain")
+    events = medication_events(payload.get("medication_events", []), zone, now)
     return {
+        **({"medication_events": events} if events else {}),
         "start": start.timestamp(),
         "end": end.timestamp() if end is not None else None,
         "status": status,

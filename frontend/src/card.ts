@@ -1,5 +1,6 @@
 import { languageFor, locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
+import { calendarView, dateKey } from "./calendar-view";
 import { keyed } from "lit/directives/keyed.js";
 import "./csv-import";
 import "./sources";
@@ -26,10 +27,9 @@ interface Dashboard {
   stats: Record<string, number | null>;
   analysis?: Analysis;
 }
-const dateKey = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-  .toISOString().slice(0, 10);
 const stamp = (value: number, language: Language) => new Date(value * 1000).toLocaleString(locale(language));
 const messages: Record<string, string> = {
+  invalid_medication_event: "Enter a name, dose, unit and time for each intake. The time cannot be in the future.",
   invalid_interval: "Check the times. The end cannot be before the start or in the future.",
   ambiguous_local_time: "This local time is ambiguous or does not exist due to a clock change. Use an ISO time with an explicit UTC offset.",
   invalid_time: "Enter a valid date and time, for example 2026-02-01T10:30.",
@@ -52,7 +52,7 @@ class HeadacheInsightsCard extends LitElement {
   language: Language = "en";
 
   static properties = {
-    language: { state: true },
+    language: { state: true }, calendarMonth: { state: true }, calendarDay: { state: true },
     section: { state: true }, patternNotice: { state: true }, showingPatterns: { state: true }, showingReport: { state: true }, monthlyReport: { state: true },
     data: { state: true }, editor: { state: true }, error: { state: true },
     busy: { state: true }, tick: { state: true }, importing: { state: true }, exportMessage: { state: true }, showingSources: { state: true },
@@ -73,6 +73,12 @@ class HeadacheInsightsCard extends LitElement {
     button { min-height: 44px; cursor: pointer; }
     button:disabled { opacity: .6; cursor: default; }
     .primary { background: var(--primary-color); color: var(--text-primary-color,#fff); }
+    .calendar-controls { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem;
+      max-width: 32rem; margin-block: .5rem; text-align: center; }
+    .calendar-days button { padding: .15rem; }
+    .calendar-days button[aria-current="date"] { border-color: var(--primary-color); }
+    .calendar-days button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color,#fff); }
     .muted { color: var(--secondary-text-color); }
     article { border-top: 1px solid var(--divider-color); padding-top: .75rem; }
     summary { cursor: pointer; }
@@ -99,6 +105,8 @@ class HeadacheInsightsCard extends LitElement {
   private exportCursor?: string;
   private exportPart = 1;
   private tick = Date.now();
+  private calendarMonth?: string;
+  private calendarDay = "";
   private filters?: { from: string; until: string; category: string };
   private readonly zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -142,6 +150,8 @@ class HeadacheInsightsCard extends LitElement {
     this.error = "";
     this.busy = false;
     this.filters = undefined;
+    this.calendarDay = "";
+    this.calendarMonth = undefined;
     this.importing = false;
     this.showingSources = false;
     this.showingReport = false;
@@ -330,7 +340,7 @@ class HeadacheInsightsCard extends LitElement {
     const recent = [...new Set((this.data?.episodes ?? []).flatMap((episode) =>
       episode.medication.split(/[,\n]/).map((item) => item.trim()).filter(Boolean)))];
     return keyed(existing?.id ?? "new", html`<headache-attack-wizard .language=${this.language}
-      .episode=${existing} .recent=${recent} .busy=${this.busy}
+      .initialDay=${existing ? "" : this.calendarDay} .episode=${existing} .recent=${recent} .busy=${this.busy}
       @attack-save=${(event: CustomEvent<{action: string; args: object}>) =>
         this.mutate(event.detail.action, event.detail.args)}
       @attack-cancel=${() => { this.editor = undefined; }}>
@@ -340,6 +350,7 @@ class HeadacheInsightsCard extends LitElement {
   private filtersSubmit(event: SubmitEvent) {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
+    this.calendarDay = "";
     this.filters = {
       from: String(form.get("from")), until: String(form.get("until")),
       category: String(form.get("category")).trim(),
@@ -387,6 +398,14 @@ class HeadacheInsightsCard extends LitElement {
     </form>`;
   }
 
+  private selectCalendarDay(day: string) {
+    const next = new Date(day + "T12:00:00");
+    next.setDate(next.getDate() + 1);
+    this.calendarDay = day;
+    this.filters = { from: day, until: dateKey(next), category: this.period().category };
+    void this.load();
+  }
+
   private renderDiary(data: Dashboard) {
     return html`<div class="panel" ?hidden=${this.section !== "diary"}>
       <section class="feature" aria-label="${t("Log attack", this.language)}">
@@ -406,6 +425,12 @@ class HeadacheInsightsCard extends LitElement {
         </div>
         ${this.editForm()}
       </section>
+      <details class="feature"><summary>${t("Calendar", this.language)}</summary>
+        ${calendarView(this.calendarMonth ?? this.period().from.slice(0, 7), this.calendarDay, this.busy,
+          this.language, (month) => { this.calendarMonth = month; }, (day) => this.selectCalendarDay(day))}
+        ${this.calendarDay ? html`<button ?disabled=${this.busy} @click=${() => this.edit("new")}>
+          ${t("Log attack on selected day", this.language)}</button>` : nothing}
+      </details>
       ${recordings(data.episodes, data.stats.records ?? data.episodes.length, data.more, this.busy,
         (record) => this.edit(record), (record) => {
           if (window.confirm(t("Delete this record?", this.language))) void this.mutate("delete",

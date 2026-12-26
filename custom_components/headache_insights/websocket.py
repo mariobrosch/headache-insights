@@ -11,13 +11,17 @@ from . import DOMAIN
 from .analytics import month_start
 from .diary_csv import export_page
 from .importers.csv_rows import MAX_BYTES, MAX_ROWS
-from .models import DETAILS, DiaryError, local_zone
+from .models import DETAILS, MAX_MEDICATION_EVENTS, MEDICATION_FIELDS, DiaryError, local_zone
 
 EPISODE_SCHEMA = {
     vol.Optional("start"): vol.All(str, vol.Length(max=40)),
     vol.Optional("end"): vol.All(str, vol.Length(max=40)),
     vol.Required("status"): vol.In(("active", "closed", "unknown")),
     vol.Optional("pain"): vol.Any(None, int, float),
+    vol.Optional("medication_events"): vol.All(
+        [{vol.Required(key): vol.All(str, vol.Length(max=limit)) for key, limit in MEDICATION_FIELDS.items()}],
+        vol.Length(max=MAX_MEDICATION_EVENTS),
+    ),
     **{vol.Optional(field): vol.All(str, vol.Length(max=4000 if field == "notes" else 300)) for field in DETAILS},
 }
 IDENTIFIER = vol.Match(r"^[0-9a-f]{32}\Z")

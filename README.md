@@ -43,7 +43,9 @@ The card follows your Home Assistant language. English is the default, with a co
 - **Dagboek** (Diary) contains the recording controls and the registrations
   table. Start and stop an attack in real time, or use **Aanval achteraf
   toevoegen** to add an earlier one. The wizard supports quick time choices,
-  a pain scale, a head map, and optional detail fields. A pain score of zero
+  a pain scale, a 21-zone head map, and optional detail fields. Use the calendar
+  to view a day or add an attack for that date. Log each medication intake
+  with its name, dose, unit, and time. A pain score of zero
   counts as a recorded score. A historical attack without an end time has
   unknown duration.
 - **Analyse** (Analysis) contains the selected-period statistics, monthly
@@ -127,7 +129,9 @@ independently.
 The open **Headache Insights v1** format uses UTF-8, comma separators, a
 header starting with `headache_insights_v1`, and ISO 8601 timestamps with
 offsets. Columns include the record ID, start and end times, time zone,
-status, pain score, and free-text fields. An empty end time means unknown
+status, pain score, and free-text fields. The optional `medication_events`
+column contains a JSON array with `name`, `dose`, `unit`, and `time` for
+each intake. Earlier exports without this column still import. An empty end time means unknown
 duration. A running attack is exported as `status=active` and is reimported
 as a historical entry with unknown duration. Blank pain scores stay blank
 and zero stays zero.

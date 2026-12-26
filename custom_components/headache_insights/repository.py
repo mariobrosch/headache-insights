@@ -183,6 +183,8 @@ class Repository:
                     raise DiaryError("invalid_status")
                 elif action == "edit" and payload["status"] == "active" and prior["status"] != "active":
                     raise DiaryError("invalid_status")
+                if prior and "medication_events" not in payload and "medication_events" in prior:
+                    payload["medication_events"] = prior["medication_events"]
                 data = episode(payload, zone, now)
                 if prior and data["start"] == prior["start"]:
                     data["timezone"] = prior["timezone"]

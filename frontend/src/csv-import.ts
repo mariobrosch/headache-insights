@@ -43,6 +43,7 @@ interface Profile { name: string; signature: string; target: Target; layout: Lay
 type Request = <T>(command: string, args?: object) => Promise<T>;
 
 const fields = {
+  medication_events: "Medication intakes",
   start: "Start (required)", start_time: "Separate start time", start_offset: "Start offset (minutes or +hh:mm)",
   end: "End", end_time: "Separate end time", end_offset: "End offset (minutes or +hh:mm)",
   duration: "Duration", pain: "Pain score", category: "Self-reported type", location: "Pain location",
@@ -97,6 +98,7 @@ const labels: Record<string, string> = {
   invalid_time: "The date or time does not match the selected format.",
   invalid_interval: "Check the date and order of the times.",
   ambiguous_local_time: "The local time is ambiguous or does not exist. Use an offset or choose how to resolve it in settings.",
+  invalid_medication_event: "A medication intake is incomplete or invalid.",
   invalid_pain: "The pain score does not match the selected scale.",
   invalid_timezone: "Use an IANA time zone such as Europe/Amsterdam.",
 };
@@ -359,7 +361,9 @@ class HeadacheCsvImport extends LitElement {
     const rules = this.rules;
     const sensor = rules.target === "observations";
     const wide = sensor && rules.layout === "wide";
-    const availableFields = sensor ? (wide ? sensorFields : longFields) : fields;
+    const availableFields = sensor ? (wide ? sensorFields : longFields)
+      : Object.fromEntries(Object.entries(fields).filter(([field]) =>
+        field !== "medication_events" || current.preset === "headache_insights_v1"));
     const options: [string, string][] = current.headers.map((value, index) => [String(index), `${index + 1}. ${value || t("(empty header)", this.language)}`]);
     return html`<section>
       <h4>${t("Map columns", this.language)}</h4>

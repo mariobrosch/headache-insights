@@ -3,13 +3,17 @@
 import csv
 from datetime import datetime, timedelta, timezone
 import io
+import json
 
 from .models import DETAILS
 
 PRESET = "headache_insights_v1"
-HEADERS = (PRESET, "record_id", "start", "end", "timezone", "status", "pain", *DETAILS)
-MAPPING = {header: index for index, header in enumerate(HEADERS)
-           if header not in (PRESET, "status")}
+LEGACY_HEADERS = (PRESET, "record_id", "start", "end", "timezone", "status", "pain", *DETAILS)
+HEADERS = (*LEGACY_HEADERS, "medication_events")
+
+
+def mapping(headers):
+    return {header: index for index, header in enumerate(headers) if header not in (PRESET, "status")}
 
 
 def spreadsheet_text(value):
@@ -58,6 +62,7 @@ def export_page(repository, user, cursor, max_bytes, max_rows):
                 iso_time(record["end"], record.get("end_offset_minutes")),
                 record["timezone"], record["status"], record["pain"],
                 *(spreadsheet_text(record[field]) for field in DETAILS),
+                json.dumps(record["medication_events"], ensure_ascii=False) if record.get("medication_events") else "",
             )
             line = row_text(values)
             size = len(line.encode("utf-8"))

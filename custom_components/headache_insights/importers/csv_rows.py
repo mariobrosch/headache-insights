@@ -18,7 +18,7 @@ MAX_ROWS = 1000
 MAX_COLUMNS = 64
 MAX_CELL = 4000
 FIELDS = ("start", "start_time", "start_offset", "end", "end_time", "end_offset",
-          "duration", "pain", "record_id", "timezone", *DETAILS)
+          "duration", "pain", "record_id", "timezone", "medication_events", *DETAILS)
 TAG_FIELDS = ("location", "symptoms", "prodrome", "factors", "impact", "medication", "relief")
 DELIMITERS = (",", ";", "\t")
 ENCODINGS = ("utf-8-sig", "cp1252", "iso-8859-1")
@@ -158,9 +158,9 @@ def inspect_csv(text, delimiter=None, header=None, data_start=None, preset="gene
         raise DiaryError("csv_limits")
     fmt = "iso"
     migraine_export = False
-    if mapper is suggested_mapping and tuple(headers) == diary_csv.HEADERS:
+    if mapper is suggested_mapping and tuple(headers) in (diary_csv.HEADERS, diary_csv.LEGACY_HEADERS):
         preset = diary_csv.PRESET
-        mapping = diary_csv.MAPPING
+        mapping = diary_csv.mapping(headers)
     elif preset == diary_csv.PRESET:
         raise DiaryError("csv_open_headers")
     elif mapper is suggested_mapping:
@@ -320,9 +320,17 @@ def normalize(cells, mapping, rules, zone, now):
             raise DiaryError("csv_field_length")
         details[field] = raw
     payload = {"start": start.isoformat(), "status": "closed" if end else "unknown", "pain": pain, **details}
+    has_intakes = rules["preset"] == diary_csv.PRESET and "medication_events" in mapping
+    if has_intakes:
+        try:
+            payload["medication_events"] = json.loads(value("medication_events") or "[]")
+        except (ValueError, RecursionError):
+            raise DiaryError("invalid_medication_event") from None
     if end is not None:
         payload["end"] = end.isoformat()
     result = episode(payload, zone, now)
+    if has_intakes:
+        result.setdefault("medication_events", [])
     raw_id = value("record_id")
     if len(raw_id) > 300:
         raise DiaryError("csv_field_length")
