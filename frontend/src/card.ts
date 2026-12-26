@@ -1,3 +1,4 @@
+import "./consult-view";
 import { languageFor, locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
 import { calendarView, dateKey, type CalendarDays } from "./calendar-view";
@@ -545,6 +546,14 @@ class HeadacheInsightsCard extends LitElement {
         </headache-insights-patterns>`) : nothing}
       </section>
       <div class="feature panel">${this.reportSection()}</div>
+      <details class="feature">
+        <summary>${t("Consultation summary", this.language)}</summary>
+        ${keyed(generation, html`<headache-insights-consult .language=${this.language} .zone=${this.zone}
+          .period=${this.range === 0 ? { from: dateKey(new Date()).slice(0, 7) + "-01", until: this.period().until } : this.period()}
+          .request=${(fields: object) => generation === this.generation
+            ? this.request("consult_report", fields) : Promise.reject({ code: "unauthorized" })}>
+        </headache-insights-consult>`)}
+      </details>
     </div>`;
   }
 

@@ -8,7 +8,8 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 
 from . import DOMAIN
-from .analytics import month_start
+from .analytics import midnight, month_start
+from .consult import SECTIONS, consult_report
 from .diary_csv import export_page
 from .importers.csv_rows import MAX_BYTES, MAX_ROWS
 from .models import DETAILS, MAX_MEDICATION_EVENTS, MEDICATION_FIELDS, DiaryError, local_zone
@@ -162,6 +163,30 @@ async def monthly_report(hass, connection, msg):
     await dispatch(hass, connection, msg, read_monthly_report, msg, hass.config.time_zone)
 
 
+def read_consult_report(repository, user, msg, default_zone):
+    zone = local_zone(msg.get("timezone", default_zone))
+    try:
+        first = date.fromisoformat(msg["from"])
+        last = date.fromisoformat(msg["until"])
+        if not (1900 <= first.year <= 2200 and 0 < (last - first).days <= 366):
+            raise ValueError
+    except ValueError:
+        raise DiaryError("invalid_period") from None
+    return consult_report(repository, user, midnight(first, zone), midnight(last, zone), zone, msg["include"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/consult_report",
+    vol.Required("from"): vol.All(str, vol.Length(min=10, max=10)),
+    vol.Required("until"): vol.All(str, vol.Length(min=10, max=10)),
+    vol.Required("include"): vol.All([vol.In(SECTIONS)], vol.Length(min=1, max=len(SECTIONS)), vol.Unique()),
+    vol.Optional("timezone"): vol.All(str, vol.Length(max=100)),
+})
+@websocket_api.async_response
+async def consult(hass, connection, msg):
+    await dispatch(hass, connection, msg, read_consult_report, msg, hass.config.time_zone)
+
+
 def register_commands(hass):
     from .importers.api import COMMANDS
     from .sources.api import register as register_sources
@@ -174,6 +199,7 @@ def register_commands(hass):
     websocket_api.async_register_command(hass, calendar)
     websocket_api.async_register_command(hass, wizard_favorites)
     websocket_api.async_register_command(hass, monthly_report)
+    websocket_api.async_register_command(hass, consult)
     websocket_api.async_register_command(hass, export_csv)
     for action in ("start", "add", "edit", "stop", "delete", "clear"):
         schema = {
