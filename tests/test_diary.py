@@ -77,6 +77,27 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(stats["pain_n"], 1)
         self.assertEqual(stats["pain_mean"], 0)
 
+    def test_search_structured_medication_and_private_history(self):
+        for day in (1, 2):
+            self.repo.mutate("a", "add", {"episode": {
+                "start": f"2025-01-0{day}T08:00Z", "status": "unknown",
+                "notes": "After a long day", "symptoms": "lichtgevoelig", "location": "Slaap rechts",
+                "medication_events": [{"name": "Testmiddel", "dose": "1", "unit": "test",
+                                       "time": f"2025-01-0{day}T08:00Z"}],
+            }}, "UTC", self.now)
+        page = self.repo.search_diary("a", " TESTMIDDEL ", "", None, 1)
+        self.assertEqual(page["total"], 2)
+        self.assertTrue(page["more"])
+        first = page["episodes"][0]
+        self.assertEqual(page["snippets"][first["id"]]["field"], "medication")
+        rest = self.repo.search_diary("a", "testmiddel", "medication", (first["start"], first["id"]), 1)
+        self.assertLess(rest["episodes"][0]["start"], first["start"])
+        self.assertFalse(rest["more"])
+        for query, field in (("after", "notes"), ("Licht", "symptoms"), ("slaap rechts", "location")):
+            self.assertEqual(self.repo.search_diary("a", query, field, None)["total"], 2)
+        self.assertEqual(self.repo.search_diary("a", "testmiddel", "notes", None)["total"], 0)
+        self.assertEqual(self.repo.search_diary("b", "testmiddel", "", None)["total"], 0)
+
     def test_calendar_max_pain_keeps_zero_and_unknown_separate(self):
         zone = local_zone("Europe/Amsterdam")
         for user, start, pain in (

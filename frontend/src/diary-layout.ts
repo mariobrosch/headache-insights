@@ -44,6 +44,7 @@ export const diaryStyles = css`
   .records tbody th { font-weight: 500; }
   .records tbody tr:last-child > * { border-bottom: 0; }
   .records time span, .record-mobile { display: block; }
+  .record-match { display: block; font-weight: normal; overflow-wrap: anywhere; }
   .record-mobile { display: none; }
   .record-type { width: 23%; }
   .record-duration { width: 14%; }
@@ -66,15 +67,28 @@ export const diaryStyles = css`
   }
 `;
 
+export const diarySearchLabels = {
+  medication: "Medication",
+  symptoms: "Symptoms",
+  location: "Pain location",
+  notes: "Notes",
+} as const;
+
+export interface DiarySnippet {
+  field: keyof typeof diarySearchLabels;
+  text: string;
+}
+
 export function recordings(
   episodes: Episode[], total: number, more: boolean, busy: boolean,
   edit: (episode: Episode) => void, remove: (episode: Episode) => void, next: () => void, language: Language,
+  snippets?: Record<string, DiarySnippet>,
 ) {
   const day = new Intl.DateTimeFormat(locale(language), { day: "numeric", month: "short", year: "numeric" });
   const time = new Intl.DateTimeFormat(locale(language), { hour: "2-digit", minute: "2-digit" });
   return html`<section class="feature" aria-labelledby="recordings-title">
     <div class="record-heading">
-      <h3 id="recordings-title">${t("Records", language)}</h3>
+      <h3 id="recordings-title">${t(snippets ? "Search results" : "Records", language)}</h3>
       ${episodes.length ? html`<p class="muted">${more ? t("{count} of {total} shown", language, { count: episodes.length, total })
         : total === 1 ? t("1 record", language) : t("{total} records", language, { total })}</p>` : nothing}
     </div>
@@ -87,6 +101,7 @@ export function recordings(
         </tr></thead>
         <tbody>${episodes.map((record) => {
           const start = new Date(record.start * 1000);
+          const match = snippets?.[record.id];
           const length = duration(record, language);
           const category = record.category || "Unknown type";
           const durationText = record.status === "active"
@@ -95,6 +110,7 @@ export function recordings(
             <th scope="row">
               <time datetime=${start.toISOString()}>${day.format(start)}<span class="muted">${time.format(start)}</span></time>
               <span class="record-mobile muted">${category} · ${durationText}</span>
+              ${match ? html`<small class="record-match muted">${t(diarySearchLabels[match.field], language)} · ${match.text}</small>` : nothing}
             </th>
             <td class="record-type">${category}</td>
             <td class="record-duration">${durationText}</td>
@@ -109,6 +125,6 @@ export function recordings(
         })}</tbody>
       </table>
       ${more ? html`<button class="record-more" ?disabled=${busy} @click=${next}>${t("More records", language)}</button>` : nothing}
-    ` : html`<p class="muted">${t("No records in this period.", language)}</p>`}
+    ` : html`<p class="muted">${t(snippets ? "No attacks matched your search." : "No records in this period.", language)}</p>`}
   </section>`;
 }

@@ -12,6 +12,7 @@ from .analytics import midnight, month_start
 from .consult import SECTIONS, consult_report
 from .diary_csv import export_page
 from .importers.csv_rows import MAX_BYTES, MAX_ROWS
+from .repository import DIARY_SEARCH_FIELDS
 from .models import DETAILS, MAX_MEDICATION_EVENTS, MEDICATION_FIELDS, DiaryError, local_zone
 
 EPISODE_SCHEMA = {
@@ -107,6 +108,19 @@ async def wizard_favorites(hass, connection, msg):
     await dispatch(hass, connection, msg, lambda repository, user: repository.wizard_favorites(user))
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/diary_search",
+    vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=1, max=120)),
+    vol.Optional("field", default=""): vol.In(("", *DIARY_SEARCH_FIELDS)),
+    vol.Optional("cursor"): vol.ExactSequence((vol.Coerce(float), IDENTIFIER)),
+})
+@websocket_api.async_response
+async def diary_search(hass, connection, msg):
+    cursor = tuple(msg["cursor"]) if "cursor" in msg else None
+    await dispatch(hass, connection, msg, lambda repository, user, *args: repository.search_diary(user, *args),
+                   msg["query"], msg["field"], cursor)
+
+
 def read_calendar(repository, user, msg, default_zone):
     zone = local_zone(msg.get("timezone", default_zone))
     try:
@@ -198,6 +212,7 @@ def register_commands(hass):
     websocket_api.async_register_command(hass, dashboard)
     websocket_api.async_register_command(hass, calendar)
     websocket_api.async_register_command(hass, wizard_favorites)
+    websocket_api.async_register_command(hass, diary_search)
     websocket_api.async_register_command(hass, monthly_report)
     websocket_api.async_register_command(hass, consult)
     websocket_api.async_register_command(hass, export_csv)

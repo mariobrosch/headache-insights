@@ -16,6 +16,8 @@ from .monthly import month_windows, report
 from .statistics import summarize
 
 
+DIARY_SEARCH_FIELDS = ("medication", "symptoms", "location", "notes")
+
 class Repository:
     def __init__(self, path):
         self.path = Path(path)
@@ -128,6 +130,45 @@ class Repository:
                 if pain is not None and (day["max_pain"] is None or pain > day["max_pain"]):
                     day["max_pain"] = pain
         return days
+
+    def search_diary(self, user, query, field, cursor, limit=25):
+        """Search the authenticated owner's saved episodes, newest first."""
+        needle = query.strip().casefold()
+        fields = (field,) if field else DIARY_SEARCH_FIELDS
+        total = 0
+        matches = []
+        snippets = {}
+        if not needle:
+            raise DiaryError("invalid_search")
+        with self.transaction() as db:
+            profile = self.profile(db, user)
+            rows = db.execute("""
+                SELECT id, start, end, status, version, data FROM episodes
+                WHERE profile_id=? ORDER BY start DESC, id DESC
+            """, (profile,))
+            for row in rows:
+                record = self.record(row)
+                for key in fields:
+                    text = record[key]
+                    if key == "medication":
+                        intakes = [" ".join((item["name"], item["dose"], item["unit"]))
+                                   for item in record.get("medication_events", ())]
+                        text = " · ".join(filter(None, (text, *intakes)))
+                    offset = text.casefold().find(needle)
+                    if offset < 0:
+                        continue
+                    total += 1
+                    order = (record["start"], record["id"])
+                    if (cursor is None or order < cursor) and len(matches) <= limit:
+                        matches.append(record)
+                        if len(matches) <= limit:
+                            left, right = max(0, offset - 45), offset + len(needle) + 60
+                            snippets[record["id"]] = {
+                                "field": key, "text": ("…" if left else "") + text[left:right] +
+                                ("…" if right < len(text) else ""),
+                            }
+                    break
+        return {"episodes": matches[:limit], "total": total, "more": len(matches) > limit, "snippets": snippets}
 
     def wizard_favorites(self, user):
         """Rank selections by the number of the user's attacks containing them."""

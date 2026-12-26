@@ -9,7 +9,7 @@ import "./sources";
 import "./pattern-view";
 import "./attack-wizard";
 import type { Episode, WizardFavorites } from "./attack-wizard";
-import { diaryStyles, recordings } from "./diary-layout";
+import { diarySearchLabels, diaryStyles, recordings, type DiarySnippet } from "./diary-layout";
 import { analysisStyles, analysisView, type Analysis } from "./analysis-view";
 import { reportView, type MonthlyReport } from "./month-report";
 
@@ -31,6 +31,13 @@ interface Dashboard {
   stats: Record<string, number | null>;
   analysis?: Analysis;
 }
+interface SearchPage {
+  episodes: Episode[];
+  total: number;
+  more: boolean;
+  snippets: Record<string, DiarySnippet>;
+}
+
 const stamp = (value: number, language: Language) => new Date(value * 1000).toLocaleString(locale(language));
 const messages: Record<string, string> = {
   invalid_medication_event: "Enter a name, dose, unit and time for each intake. The time cannot be in the future.",
@@ -56,6 +63,7 @@ class HeadacheInsightsCard extends LitElement {
   language: Language = "en";
 
   static properties = {
+    searchPage: { state: true },
     language: { state: true }, calendarMonth: { state: true }, calendarDay: { state: true }, calendarDays: { state: true }, calendarError: { state: true }, range: { state: true },
     section: { state: true }, patternNotice: { state: true }, showingPatterns: { state: true }, showingReport: { state: true }, monthlyReport: { state: true },
     data: { state: true }, editor: { state: true }, favorites: { state: true }, error: { state: true },
@@ -72,7 +80,7 @@ class HeadacheInsightsCard extends LitElement {
     .metric strong { display: block; font-size: 1.3rem; }
     label { display: grid; gap: .25rem; }
     form .grid { margin-bottom: .75rem; }
-    input, textarea, button { font: inherit; color: inherit; border: 1px solid var(--divider-color);
+    input, textarea, select, button { font: inherit; color: inherit; border: 1px solid var(--divider-color);
       background: var(--card-background-color); border-radius: .5rem; padding: .65rem; min-width: 0; }
     button { min-height: 44px; cursor: pointer; }
     button:disabled { opacity: .6; cursor: default; }
@@ -109,6 +117,8 @@ class HeadacheInsightsCard extends LitElement {
   private timer?: ReturnType<typeof setInterval>;
   private data?: Dashboard;
   private editor?: Episode | "new";
+  private search?: { query: string; field: string };
+  private searchPage?: SearchPage;
   private favorites?: WizardFavorites;
   private error = "";
   private busy = false;
@@ -172,6 +182,8 @@ class HeadacheInsightsCard extends LitElement {
     this.section = "diary";
     this.data = undefined;
     this.editor = undefined;
+    this.search = undefined;
+    this.searchPage = undefined;
     this.favorites = undefined;
     this.error = "";
     this.busy = false;
@@ -224,6 +236,7 @@ class HeadacheInsightsCard extends LitElement {
     }
     this.tick = Date.now();
     this.data = data;
+    if (!last && this.search) await this.fetchSearch(valid);
     if (!last && this.calendarOpen) void this.loadCalendar();
     if (!this.patternsChecked) void this.checkPatternNotice();
     if (!last && this.showingReport && this.monthlyReport) {
@@ -489,6 +502,51 @@ class HeadacheInsightsCard extends LitElement {
     void this.load();
   }
 
+  private submitSearch(event: SubmitEvent) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget as HTMLFormElement);
+    const query = String(fields.get("query")).trim();
+    if (!query) {
+      this.search = undefined;
+      this.searchPage = undefined;
+      return;
+    }
+    void this.run(async (valid) => {
+      this.search = { query, field: String(fields.get("field") ?? "") };
+      this.searchPage = undefined;
+      await this.fetchSearch(valid);
+    });
+  }
+
+  private async fetchSearch(valid: () => boolean, more = false) {
+    const search = this.search;
+    if (!search) return;
+    const previous = more ? this.searchPage : undefined;
+    const last = previous?.episodes.at(-1);
+    const page = await this.request<SearchPage>("diary_search", {
+      ...search, ...(last ? { cursor: [last.start, last.id] } : {}),
+    });
+    if (!valid() || this.search !== search) return;
+    this.searchPage = previous ? {
+      ...page, episodes: [...previous.episodes, ...page.episodes],
+      snippets: { ...previous.snippets, ...page.snippets },
+    } : page;
+  }
+
+  private diarySearch() {
+    return html`<form class="row filters" role="search" aria-label=${t("Search diary", this.language)}
+      @submit=${this.submitSearch} @reset=${() => { this.search = undefined; this.searchPage = undefined; }}>
+      <label>${t("Search diary", this.language)} <input name="query" type="search" maxlength="120"
+        placeholder=${t("Search all dates", this.language)} ?disabled=${this.busy}></label>
+      <label>${t("Search in", this.language)} <select name="field" ?disabled=${this.busy}>
+        <option value="">${t("All searchable fields", this.language)}</option>
+        ${Object.entries(diarySearchLabels).map(([field, label]) => html`<option value=${field}>${t(label, this.language)}</option>`)}
+      </select></label>
+      <button ?disabled=${this.busy}>${t("Search", this.language)}</button>
+      ${this.searchPage ? html`<button type="reset" ?disabled=${this.busy}>${t("Clear search", this.language)}</button>` : nothing}
+    </form>`;
+  }
+
   private renderDiary(data: Dashboard) {
     return html`<div class="panel" ?hidden=${this.section !== "diary"}>
       <section class="feature" aria-label="${t("Log attack", this.language)}">
@@ -522,11 +580,14 @@ class HeadacheInsightsCard extends LitElement {
         ${this.calendarDay ? html`<button ?disabled=${this.busy} @click=${() => this.edit("new")}>
           ${t("Log attack on selected day", this.language)}</button>` : nothing}
       </details>
-      ${recordings(data.episodes, data.stats.records ?? data.episodes.length, data.more, this.busy,
+      ${this.diarySearch()}
+      ${recordings(this.searchPage?.episodes ?? data.episodes, this.searchPage?.total ?? data.stats.records ?? data.episodes.length,
+        this.searchPage?.more ?? data.more, this.busy,
         (record) => this.edit(record), (record) => {
           if (window.confirm(t("Delete this record?", this.language))) void this.mutate("delete",
             { episode_id: record.id, version: record.version });
-        }, () => this.load(true), this.language)}
+        }, () => this.searchPage ? void this.run((valid) => this.fetchSearch(valid, true)) : this.load(true),
+        this.language, this.searchPage?.snippets)}
     </div>`;
   }
 
