@@ -2,12 +2,21 @@ import { html } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { locale, t, type Language } from "./i18n";
 
+export type CalendarDays = Record<string, { count: number; max_pain: number | null }>;
+
+const painBands = [
+  { max: 0, color: "none", label: "0" },
+  { max: 3, color: "low", label: ">0–3" },
+  { max: 6, color: "moderate", label: ">3–6" },
+  { max: 10, color: "high", label: ">6–10" },
+] as const;
+
 export function dateKey(date: Date): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 export function calendarView(
-  month: string, selected: string, counts: Record<string, number>, busy: boolean, language: Language,
+  month: string, selected: string, days: CalendarDays, busy: boolean, language: Language,
   navigate: (month: string) => void, select: (day: string) => void,
 ) {
   const today = dateKey(new Date());
@@ -32,11 +41,24 @@ export function calendarView(
         const day = index - blanks + 1;
         const date = new Date(first.getFullYear(), first.getMonth(), day, 12);
         const key = dateKey(date);
-        const count = counts[key];
-        const description = count ? dayFormat.format(date) + " · " +
-          t(count === 1 ? "1 attack start" : "{count} attack starts", language, { count }) : dayFormat.format(date);
-        return html`<button aria-label=${description} aria-current=${ifDefined(key === today ? "date" : undefined)}
+        const entry = days[key];
+        const count = entry?.count ?? 0;
+        const pain = entry?.max_pain;
+        const band = pain == null ? undefined : painBands.find(({ max }) => pain <= max);
+        const description = [dayFormat.format(date)];
+        if (count) {
+          description.push(t(count === 1 ? "1 attack start" : "{count} attack starts", language, { count }));
+          description.push(pain == null ? t("Pain score unknown", language)
+            : t("Highest pain: {pain}/10", language, { pain: pain.toLocaleString(locale(language)) }));
+        }
+        return html`<button aria-label=${description.join(" · ")} title=${count ? description.join(" · ") : ""}
+          data-pain=${ifDefined(band?.color)} aria-current=${ifDefined(key === today ? "date" : undefined)}
           aria-pressed=${selected === key} ?disabled=${busy || key > today} @click=${() => select(key)}>${day}${count ? html`<span class="calendar-count" aria-hidden="true">${count}</span>` : ""}</button>`;
       })}
+    </div>
+    <div class="calendar-legend">
+      <span>${t("Highest pain per day", language)}</span>
+      ${painBands.map(({ color, label }) => html`<span><i data-pain=${color} aria-hidden="true"></i>${label}</span>`)}
+      <span><i aria-hidden="true"></i>${t("Unknown", language)}</span>
     </div>`;
 }

@@ -77,6 +77,26 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(stats["pain_n"], 1)
         self.assertEqual(stats["pain_mean"], 0)
 
+    def test_calendar_max_pain_keeps_zero_and_unknown_separate(self):
+        zone = local_zone("Europe/Amsterdam")
+        for user, start, pain in (
+            ("a", "2026-10-24T23:15+00:00", 4),
+            ("a", "2026-10-25T18:00+01:00", 7.5),
+            ("a", "2026-10-26T10:00+01:00", 0),
+            ("a", "2026-10-27T10:00+01:00", None),
+            ("b", "2026-10-25T12:00+01:00", 10),
+        ):
+            self.repo.mutate(user, "add", {"episode": {
+                "start": start, "status": "unknown", "pain": pain,
+            }}, zone.key, self.now)
+        days = self.repo.calendar_days("a", datetime(2026, 10, 1).date(),
+                                       datetime(2026, 11, 1).date(), zone, "")
+        self.assertEqual(days, {
+            "2026-10-25": {"count": 2, "max_pain": 7.5},
+            "2026-10-26": {"count": 1, "max_pain": 0},
+            "2026-10-27": {"count": 1, "max_pain": None},
+        })
+
     def test_schema_refuses_future_version(self):
         with sqlite3.connect(self.path) as db:
             db.execute("PRAGMA user_version = 99")

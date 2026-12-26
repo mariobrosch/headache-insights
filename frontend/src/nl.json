@@ -178,6 +178,8 @@
   "Headache attacks": "Hoofdpijnaanvallen",
   "Header row": "Headerregel",
   "Heat": "Warmte",
+  "Highest pain per day": "Hoogste pijnscore per dag",
+  "Highest pain: {pain}/10": "Hoogste pijnscore: {pain}/10",
   "Historical sensor measurements": "Historische sensormetingen",
   "Host administrators and Home Assistant backups can access stored diary data.": "Hostbeheerders en Home Assistant-back-ups kunnen opgeslagen dagboekgegevens inzien.",
   "Hours": "Uren",

@@ -1,6 +1,6 @@
 import { languageFor, locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
-import { calendarView, dateKey } from "./calendar-view";
+import { calendarView, dateKey, type CalendarDays } from "./calendar-view";
 import { live } from "lit/directives/live.js";
 import { keyed } from "lit/directives/keyed.js";
 import "./csv-import";
@@ -55,7 +55,7 @@ class HeadacheInsightsCard extends LitElement {
   language: Language = "en";
 
   static properties = {
-    language: { state: true }, calendarMonth: { state: true }, calendarDay: { state: true }, calendarCounts: { state: true }, calendarError: { state: true }, range: { state: true },
+    language: { state: true }, calendarMonth: { state: true }, calendarDay: { state: true }, calendarDays: { state: true }, calendarError: { state: true }, range: { state: true },
     section: { state: true }, patternNotice: { state: true }, showingPatterns: { state: true }, showingReport: { state: true }, monthlyReport: { state: true },
     data: { state: true }, editor: { state: true }, error: { state: true },
     busy: { state: true }, tick: { state: true }, importing: { state: true }, exportMessage: { state: true }, showingSources: { state: true },
@@ -85,7 +85,15 @@ class HeadacheInsightsCard extends LitElement {
     .ranges { flex-basis: 100%; }
     .ranges button[aria-pressed="true"] { border-color: var(--primary-color); }
     .calendar-days button[aria-current="date"] { border-color: var(--primary-color); }
-    .calendar-days button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color,#fff); }
+    .calendar-days button[data-pain] { box-shadow: inset 0 -4px var(--pain-color); }
+    [data-pain="none"] { --pain-color: #16a34a; }
+    [data-pain="low"] { --pain-color: #b0a414; }
+    [data-pain="moderate"] { --pain-color: #ea7b19; }
+    [data-pain="high"] { --pain-color: #dc4545; }
+    .calendar-days button[aria-pressed="true"] { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+    .calendar-legend { display: flex; flex-wrap: wrap; gap: .45rem .65rem; font-size: .85em; }
+    .calendar-legend i { display: inline-block; width: .65em; height: .65em; margin-inline-end: .25em;
+      border-radius: 50%; background: var(--pain-color, var(--secondary-text-color)); }
     .muted { color: var(--secondary-text-color); }
     article { border-top: 1px solid var(--divider-color); padding-top: .75rem; }
     summary { cursor: pointer; }
@@ -114,7 +122,7 @@ class HeadacheInsightsCard extends LitElement {
   private tick = Date.now();
   private calendarMonth?: string;
   private calendarDay = "";
-  private calendarCounts: Record<string, number> = {};
+  private calendarDays: CalendarDays = {};
   private calendarError = false;
   private calendarOpen = false;
   private calendarRequest = 0;
@@ -164,7 +172,7 @@ class HeadacheInsightsCard extends LitElement {
     this.filters = undefined;
     this.range = undefined;
     this.calendarOpen = false;
-    this.calendarCounts = {};
+    this.calendarDays = {};
     this.calendarError = false;
     this.calendarRequest++;
     this.calendarDay = "";
@@ -375,7 +383,7 @@ class HeadacheInsightsCard extends LitElement {
       this.range = undefined;
       this.calendarDay = "";
       this.calendarMonth = undefined;
-      this.calendarCounts = {};
+      this.calendarDays = {};
     }
     this.filters = { from, until, category: String(form.get("category")).trim() };
     void this.load();
@@ -419,7 +427,7 @@ class HeadacheInsightsCard extends LitElement {
     start.setDate(Math.min(tomorrow.getDate(), lastDay));
     this.calendarDay = "";
     this.calendarMonth = undefined;
-    this.calendarCounts = {};
+    this.calendarDays = {};
     this.range = months;
     this.filters = { from: months ? dateKey(start) : "1900-01-01", until: dateKey(tomorrow), category };
     void this.load();
@@ -450,13 +458,13 @@ class HeadacheInsightsCard extends LitElement {
     const id = ++this.calendarRequest;
     this.calendarError = false;
     try {
-      const counts = await this.request<Record<string, number>>("calendar", {
+      const days = await this.request<CalendarDays>("calendar", {
         month: this.activeCalendarMonth(), timezone: this.zone, category: this.period().category,
       });
-      if (id === this.calendarRequest) this.calendarCounts = counts;
+      if (id === this.calendarRequest) this.calendarDays = days;
     } catch {
       if (id === this.calendarRequest) {
-        this.calendarCounts = {};
+        this.calendarDays = {};
         this.calendarError = true;
       }
     }
@@ -495,10 +503,10 @@ class HeadacheInsightsCard extends LitElement {
         this.calendarOpen = (event.currentTarget as HTMLDetailsElement).open;
         if (this.calendarOpen) void this.loadCalendar();
       }}><summary>${t("Calendar", this.language)}</summary>
-        ${calendarView(this.activeCalendarMonth(), this.calendarDay, this.calendarCounts, this.busy,
+        ${calendarView(this.activeCalendarMonth(), this.calendarDay, this.calendarDays, this.busy,
           this.language, (month) => {
             this.calendarMonth = month;
-            this.calendarCounts = {};
+            this.calendarDays = {};
             void this.loadCalendar();
           }, (day) => this.selectCalendarDay(day))}
         ${this.calendarError ? html`<p role="status">${t("Could not load calendar counts.", this.language)}</p>` : nothing}}

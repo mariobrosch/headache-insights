@@ -77,7 +77,7 @@ async def verify(hass, tokens: dict[str, str]):
             await verify_import(a, b)
             month = TODAY.isoformat()[:7]
             days = await call(a, 20, DOMAIN + "/calendar", month=month, timezone="UTC")
-            assert days["result"] == {TODAY.isoformat(): 1}, days
+            assert days["result"] == {TODAY.isoformat(): {"count": 1, "max_pain": None}}, days
             private = await call(b, 20, DOMAIN + "/calendar", month=month, timezone="UTC")
             assert private["result"] == {}, private
             history = await call(a, 21, DOMAIN + "/dashboard", **PERIOD, all_time=True)

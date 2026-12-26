@@ -107,8 +107,8 @@ class Repository:
         return [self.record(row) for row in rows]
 
     def calendar_days(self, user, first, last, zone, category):
-        """Count attack starts by local calendar day for the signed-in user."""
-        counts = {}
+        """Summarize attack starts and recorded pain by local day for one user."""
+        days = {}
         with self.transaction() as db:
             profile = self.profile(db, user)
             rows = db.execute("""
@@ -116,11 +116,16 @@ class Repository:
                 AND start >= ? AND start < ?
             """, (profile, midnight(first, zone), midnight(last, zone)))
             for row in rows:
-                if category and json.loads(row["data"])["category"] != category:
+                record = json.loads(row["data"])
+                if category and record["category"] != category:
                     continue
                 key = datetime.fromtimestamp(row["start"], zone).date().isoformat()
-                counts[key] = counts.get(key, 0) + 1
-        return counts
+                day = days.setdefault(key, {"count": 0, "max_pain": None})
+                day["count"] += 1
+                pain = record.get("pain")
+                if pain is not None and (day["max_pain"] is None or pain > day["max_pain"]):
+                    day["max_pain"] = pain
+        return days
 
     def monthly_report(self, user, month, zone):
         windows = month_windows(month)
