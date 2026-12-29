@@ -20,11 +20,9 @@ replaces the standalone HACS integration.
 
 ### Home Assistant Marketplace
 
-Open the [repository in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mariobrosch&repository=headache-insights&category=integration)
-and add it as a custom integration repository. Marketplace requires a
-connected GitHub account to install from a custom repository. Install the
-latest release, then add **Headache Insights** under **Settings → Devices &
-services → Add integration**.
+1. Open Home Assistant Marketplace and search for **Headache Insights**.
+2. Install the latest release and restart Home Assistant.
+3. Go to **Settings → Devices & services → Add integration** and select **Headache Insights**.
 
 ### Manual installation
 
