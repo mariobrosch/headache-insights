@@ -33,7 +33,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci && npm run build
         working-directory: frontend
-      - run: git diff --exit-code -- custom_components/headache_insights/www/card.js
+      - run: git diff --exit-code -- custom_components/headache_insights/www/headache_insights.js
       - run: python3 scripts/package.py
       - run: |
           image=ghcr.io/home-assistant/home-assistant:2026.12.3

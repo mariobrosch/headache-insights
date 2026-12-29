@@ -9,7 +9,7 @@ DOMAIN = "headache_insights"
 COMPONENT = ROOT / "custom_components" / DOMAIN
 FILE_TYPES = {".py", ".json", ".png", ".js", ".txt"}
 REQUIRED = (
-    "__init__.py", "manifest.json", "config_flow.py", "www/card.js",
+    "__init__.py", "manifest.json", "config_flow.py", "www/headache_insights.js",
     "translations/en.json", "translations/nl.json", "brand/icon.png",
     "LICENSE", "THIRD_PARTY_NOTICES.txt",
 )

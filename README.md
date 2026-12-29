@@ -33,11 +33,12 @@ services → Add integration**.
 
 ### Add the dashboard card
 
-In **Settings → Dashboards → Resources**, register
+The integration serves `www/headache_insights.js` automatically. You do not
+need to copy it to `<config>/www/`. In **Settings → Dashboards → Resources**, register
 `/headache_insights/loader.js` as a **JavaScript module**. The loader uses
 the installed version automatically when the dashboard is opened after an
 update and Home Assistant restart. Replace any existing Headache Insights
-resource pointing to `card.js` with the loader URL once. Enable Advanced mode
+resource pointing to `card.js` (including `/local/card.js` if you copied it manually) with the loader URL once. Enable Advanced mode
 in your Home Assistant profile if the Resources menu is hidden. Add the
 **Headache Insights** card to a dashboard or use the card type
 `custom:headache-insights-card` in the YAML editor.
@@ -56,8 +57,11 @@ resource configuration.
 
 ## Using the card
 
-The card follows your Home Assistant profile language. English and Dutch
-are available. A custom dashboard's sidebar title is set in Home Assistant
+To use the card in English, select **English** in your Home Assistant profile
+under **Language**. The card displays Dutch for Dutch profiles and English
+for all other languages. Both languages are included in the same file.
+
+A custom dashboard's sidebar title is set in Home Assistant
 and is shared by users of that dashboard.
 
 - **Diary** shows attack controls, a calendar, and your recorded attacks.

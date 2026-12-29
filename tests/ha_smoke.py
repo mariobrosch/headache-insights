@@ -41,8 +41,10 @@ async def verify(hass, tokens: dict[str, str]):
         async with client.get(base_url + "/headache_insights/loader.js") as loader:
             assert loader.status == 200 and loader.headers["Cache-Control"] == "no-store"
             version = json.loads((ROOT / "custom_components" / DOMAIN / "manifest.json").read_text())["version"]
-            bundle = f"/headache_insights/card.js?v={version}"
+            bundle = f"/headache_insights/headache_insights.js?v={version}"
             assert await loader.text() == f'import "{bundle}";\n'
+        async with client.get(base_url + "/headache_insights/card.js") as legacy:
+            assert await legacy.text() == await loader.text()
         response = await client.get(base_url + bundle)
         assert response.status == 200 and b"headache-insights-card" in await response.read()
         async with (

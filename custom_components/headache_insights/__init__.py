@@ -18,13 +18,14 @@ from .repository import Repository
 
 DOMAIN = "headache_insights"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-CARD_URL = "/headache_insights/card.js"
+CARD_URL = "/headache_insights/headache_insights.js"
 
 
 class CardLoaderView(HomeAssistantView):
     """Serve a fresh module URL for the installed integration version."""
 
     url = "/headache_insights/loader.js"
+    extra_urls = ["/headache_insights/card.js"]
     name = "headache_insights:card_loader"
     requires_auth = False
 
@@ -47,7 +48,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(CardLoaderView(integration.manifest["version"]))
     register_commands(hass)
     await hass.http.async_register_static_paths([
-        StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / "card.js"), False)
+        StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / "headache_insights.js"), False)
     ])
     return True
 
