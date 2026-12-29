@@ -132,7 +132,7 @@ def latest_weather_period(repository, user_id, series_ids, zone, today):
 
 
 async def patterns(hass, repository, user, msg, source=None):
-    zone = local_zone(msg.get("timezone", hass.config.time_zone))
+    zone = await hass.async_add_executor_job(local_zone, msg.get("timezone", hass.config.time_zone))
     try:
         first, last = date.fromisoformat(msg["from"]), date.fromisoformat(msg["until"])
         today = datetime.now(zone).date()
@@ -161,7 +161,7 @@ async def check_alert(hass, repository, user):
     empty = {"enabled": settings["enabled"], "notice": None}
     if not settings["enabled"]:
         return empty
-    zone = local_zone(settings["zone"])
+    zone = await hass.async_add_executor_job(local_zone, settings["zone"])
     now = datetime.now(zone)
     if pattern_alerts.quiet(settings, now) or (
         settings["last_sent"] is not None and now.timestamp() - settings["last_sent"] < DAY
@@ -230,7 +230,7 @@ async def handle(action, hass, repository, user, msg):
         settings = await hass.async_add_executor_job(pattern_alerts.load, repository, user.id, hass.config.time_zone)
         return {key: settings[key] for key in ("enabled", "source_id", "zone", "quiet_from", "quiet_until")}
     if action == "pattern_alert_save":
-        zone = local_zone(msg.get("timezone", hass.config.time_zone))
+        zone = await hass.async_add_executor_job(local_zone, msg.get("timezone", hass.config.time_zone))
         if msg["enabled"]:
             if "source_id" not in msg:
                 raise DiaryError("alert_source_required")
@@ -243,7 +243,7 @@ async def handle(action, hass, repository, user, msg):
     if action == "csv_pattern_series":
         return await hass.async_add_executor_job(history.csv_pattern_series, repository, user.id)
     if action == "weather_latest_period":
-        zone = local_zone(msg.get("timezone", hass.config.time_zone))
+        zone = await hass.async_add_executor_job(local_zone, msg.get("timezone", hass.config.time_zone))
         return await hass.async_add_executor_job(
             latest_weather_period, repository, user.id, msg["series_ids"], zone, datetime.now(zone).date()
         )

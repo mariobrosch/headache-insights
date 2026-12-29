@@ -576,7 +576,7 @@ class HeadacheInsightsCard extends LitElement {
             this.calendarDays = {};
             void this.loadCalendar();
           }, (day) => this.selectCalendarDay(day))}
-        ${this.calendarError ? html`<p role="status">${t("Could not load calendar counts.", this.language)}</p>` : nothing}}
+        ${this.calendarError ? html`<p role="status">${t("Could not load calendar counts.", this.language)}</p>` : nothing}
         ${this.calendarDay ? html`<button ?disabled=${this.busy} @click=${() => this.edit("new")}>
           ${t("Log attack on selected day", this.language)}</button>` : nothing}
       </details>

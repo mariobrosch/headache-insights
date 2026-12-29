@@ -829,7 +829,7 @@ var X=globalThis,ee=X.ShadowRoot&&(X.ShadyCSS===void 0||X.ShadyCSS.nativeShadow)
       </section>
       <details class="feature" @toggle=${t=>{this.calendarOpen=t.currentTarget.open,this.calendarOpen&&this.loadCalendar()}}><summary>${i("Calendar",this.language)}</summary>
         ${st(this.activeCalendarMonth(),this.calendarDay,this.calendarDays,this.busy,this.language,t=>{this.calendarMonth=t,this.calendarDays={},this.loadCalendar()},t=>this.selectCalendarDay(t))}
-        ${this.calendarError?n`<p role="status">${i("Could not load calendar counts.",this.language)}</p>`:c}}
+        ${this.calendarError?n`<p role="status">${i("Could not load calendar counts.",this.language)}</p>`:c}
         ${this.calendarDay?n`<button ?disabled=${this.busy} @click=${()=>this.edit("new")}>
           ${i("Log attack on selected day",this.language)}</button>`:c}
       </details>
