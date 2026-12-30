@@ -1,3 +1,4 @@
+import { displayChoices } from "./choices";
 import { locale, t, type Language } from "./i18n";
 import { css, html, nothing } from "lit";
 import type { Episode } from "./attack-wizard";
@@ -103,7 +104,7 @@ export function recordings(
           const start = new Date(record.start * 1000);
           const match = snippets?.[record.id];
           const length = duration(record, language);
-          const category = record.category || "Unknown type";
+          const category = displayChoices("category", record.category, language) || t("Unknown type", language);
           const durationText = record.status === "active"
             ? html`<span class="record-status">${length}</span>` : length;
           return html`<tr>

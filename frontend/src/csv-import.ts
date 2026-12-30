@@ -1,3 +1,4 @@
+import { displayChoices } from "./choices";
 import { locale, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
@@ -80,7 +81,7 @@ const labels: Record<string, string> = {
   csv_headers_changed: "The columns have changed. Check and map them again.",
   csv_mapping_start: "Map a column to Start.",
   csv_mapping_column: "A mapped column is missing.",
-  csv_missing_start: "Begintijd ontbreekt.",
+  csv_missing_start: "Start time missing",
   csv_incomplete_end: "End date missing.",
   csv_invalid_duration: "The duration does not match the selected unit or format.",
   csv_duration_conflict: "The end time and duration disagree.",
@@ -477,9 +478,9 @@ class HeadacheCsvImport extends LitElement {
       ${row.reason ? html`<p>${t(labels[row.reason] ?? row.reason, this.language)}</p>` : nothing}
       ${row.record ? html`<p>${sourceTime(row.record.start, row.record.offset_minutes, this.language)}
         · ${row.record.end == null ? t("Unknown duration", this.language) : sourceTime(row.record.end, row.record.end_offset_minutes, this.language)}
-        ${t("· Pain score", this.language)} ${row.record.pain ?? "onbekend"} · ${row.record.category || t("Unknown type", this.language)}</p>` : nothing}
+        ${t("· Pain score", this.language)} ${row.record.pain ?? t("Unknown", this.language)} · ${displayChoices("category", row.record.category, this.language) || t("Unknown type", this.language)}</p>` : nothing}
       ${row.target ? html`<p>${t("Possible match ·", this.language)} ${sourceTime(row.target.start, row.target.offset_minutes, this.language)}
-        ${t("· Pain score", this.language)} ${row.target.pain ?? "onbekend"} · ${row.target.category || t("Unknown type", this.language)}</p>` : nothing}
+        ${t("· Pain score", this.language)} ${row.target.pain ?? t("Unknown", this.language)} · ${displayChoices("category", row.target.category, this.language) || t("Unknown type", this.language)}</p>` : nothing}
       ${row.status === "new" || row.choices ? this.select(t("Action", this.language),
         (row.choices ?? ["new", "skip"]).map((choice): [string, string] =>
           [choice, choice === "new" ? t("Add as new", this.language) : choice === "update" && row.observation ? t("Update existing measurement", this.language) : t(labels[choice], this.language)]),

@@ -1,8 +1,8 @@
+import { fields, groups, regions, displayChoices, storedChoices, type Field } from "./choices";
 import { choiceLabel, t, type Language } from "./i18n";
 import { LitElement, css, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 
-const fields = ["category", "location", "symptoms", "prodrome", "factors", "impact", "medication", "relief", "notes"] as const;
 export interface WizardFavorites {
   symptoms: string[];
   relief: string[];
@@ -11,22 +11,10 @@ export interface WizardFavorites {
 
 type MedicationEvent = { name: string; dose: string; unit: string; time: string };
 const emptyIntake = (): MedicationEvent => ({ name: "", dose: "", unit: "", time: "" });
-type Field = typeof fields[number];
 export type Episode = Record<Field, string> & {
   id: string; version: number; start: number; end: number | null;
   medication_events?: MedicationEvent[];
   pain: number | null; status: "active" | "closed" | "unknown";
-};
-type Choice = [string, string];
-const choice = (label: string, icon: string): Choice => [label, icon];
-const groups: Partial<Record<Field, Choice[]>> = {
-  category: [choice("Hoofdpijn", "head-outline"), choice("Migraine", "lightning-bolt-outline"), choice("Aura", "eye-outline")],
-  symptoms: [choice("Kloppende pijn", "pulse"), choice("Drukkende pijn", "arrow-collapse"), choice("Misselijkheid", "stomach"), choice("Braken", "water-outline"), choice("Lichtgevoelig", "brightness-5"), choice("Geluidsgevoelig", "volume-low"), choice("Nekpijn", "human"), choice("Duizelig", "rotate-3d-variant")],
-  prodrome: [choice("Visuele verschijnselen", "eye-outline"), choice("Vermoeidheid", "battery-low"), choice("Moeite met concentreren", "thought-bubble-outline"), choice("Prikkelbaarheid", "weather-lightning"), choice("Honger", "food-apple-outline"), choice("Geeuwen", "sleep")],
-  medication: [choice("Geen medicatie", "pill-off")],
-  relief: [choice("Rusten", "sofa-outline"), choice("Donkere ruimte", "weather-night"), choice("Slapen", "bed-outline"), choice("Koel kompres", "snowflake"), choice("Warmte", "radiator"), choice("Water", "cup-water")],
-  impact: [choice("Geen invloed", "minus-circle-outline"), choice("Werk gemist", "briefcase-outline"), choice("School gemist", "school-outline"), choice("Afspraak gemist", "calendar-remove-outline"), choice("Minder actief", "walk"), choice("Slaap verstoord", "sleep-off"), choice("Moeite met concentreren", "target")],
-  factors: [choice("Stress", "flash-outline"), choice("Weinig slaap", "sleep-off"), choice("Fel licht", "brightness-7"), choice("Drukke dag", "calendar-clock"), choice("Weersverandering", "weather-partly-cloudy"), choice("Verandering in routine", "calendar-sync-outline"), choice("Geen idee", "help-circle-outline")],
 };
 const steps = [
   ["When did the attack happen?", "times"], ["What type was it?", "category"],
@@ -36,17 +24,6 @@ const steps = [
   ["Which activities were affected?", "impact"], ["Which factors do you suspect?", "factors"],
   ["Notes and summary", "notes"],
 ] as const;
-const regions = {
-  front: [
-    ["Kruin voor", 50, 5], ["Slaap rechts", 22, 24], ["Voorhoofd", 50, 24], ["Slaap links", 78, 24],
-    ["Rond oog rechts", 21, 43], ["Neusbrug", 50, 43], ["Rond oog links", 79, 43],
-    ["Wang rechts", 21, 62], ["Wang links", 79, 62], ["Kaak rechts", 21, 81], ["Kin", 50, 81], ["Kaak links", 79, 81],
-  ],
-  back: [
-    ["Kruin achter", 50, 5], ["Achterhoofd rechts", 78, 25], ["Achterhoofd midden", 50, 36], ["Achterhoofd links", 22, 25],
-    ["Achter oor rechts", 79, 52], ["Achter oor links", 21, 52], ["Nek rechts", 78, 81], ["Nek midden", 50, 81], ["Nek links", 22, 81],
-  ],
-} as const;
 const time = (stamp: number) => new Date(stamp * 1000).toISOString();
 const localTime = (stamp: number) => {
   const date = new Date(stamp * 1000);
@@ -233,7 +210,7 @@ class AttackWizard extends LitElement {
           ?disabled=${this.busy || (intake && this.intakes.length >= 10)} @click=${() => {
             if (intake) this.intakes = [...this.intakes, { ...emptyIntake(), name }];
             else this.toggle(field, name);
-          }}>${intake ? t("Add intake of {name}", this.language, { name }) : choiceLabel(name, this.language)}</button>
+          }}>${intake ? t("Add intake of {name}", this.language, { name }) : displayChoices(field, name, this.language)}</button>
       `)}</div>
     </section>`;
   }
@@ -249,8 +226,8 @@ class AttackWizard extends LitElement {
 
   private text(field: Field, label: string) {
     return html`<label>${label}<textarea maxlength=${field === "notes" ? 4000 : 300} rows=${field === "notes" ? 4 : 2}
-      .value=${live(this.details[field])} @input=${(event: Event) =>
-        this.setDetails(field, (event.target as HTMLTextAreaElement).value)}></textarea></label>`;
+      .value=${live(displayChoices(field, this.details[field], this.language))} @input=${(event: Event) =>
+        this.setDetails(field, storedChoices(field, (event.target as HTMLTextAreaElement).value, this.language))}></textarea></label>`;
   }
 
   private medicationIntakes() {
@@ -317,7 +294,7 @@ class AttackWizard extends LitElement {
         html`<li>${entry.name} · ${entry.dose} ${entry.unit} · ${entry.time}</li>`)}</ul>` : nothing}
       ${fields.some((key) => key !== "notes" && this.details[key]) ? html`<ul class="summary">
         ${steps.filter(([, key]) => key !== "times" && key !== "pain" && key !== "notes" && this.details[key])
-          .map(([label, key]) => html`<li><strong>${t(label, this.language)}</strong> ${this.details[key as Field]}</li>`)}</ul>` : nothing}`;
+          .map(([label, key]) => html`<li><strong>${t(label, this.language)}</strong> ${displayChoices(key as Field, this.details[key as Field], this.language)}</li>`)}</ul>` : nothing}`;
     if (field === "medication") return html`${this.favoriteChoices(field)}${this.medicationIntakes()}${this.tiles(field)}
       ${this.text(field, t("Medication notes", this.language))}`;
     return html`${this.favoriteChoices(field)}${this.tiles(field)}${this.text(field, field === "category" ? t("Custom attack type", this.language) : t("Your description or additional options", this.language))}`;

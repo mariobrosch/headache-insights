@@ -1,3 +1,4 @@
+import { displayChoices } from "./choices";
 import { locale, t, type Language } from "./i18n";
 import { html, nothing } from "lit";
 
@@ -85,7 +86,7 @@ export function reportView(report: MonthlyReport, language: Language) {
           <p class="muted">${t("Entered for", language)} ${group.filled} ${t("of", language)} ${group.total} starts
             ${group.distinct > group.items.length ? html` · Top ${group.items.length} ${t("of", language)} ${group.distinct}` : nothing}</p>
           ${group.items.length ? html`<ul>${group.items.map((item) =>
-            html`<li>${item.label} · ${item.count}</li>`)}</ul>` : nothing}
+            html`<li>${displayChoices(field as keyof typeof labels, item.label, language)} · ${item.count}</li>`)}</ul>` : nothing}
         </article>`;
       })}</div>` : nothing}
     <p class="muted">${t("This overview describes your diary. Reported factors and relief measures may coincide with attacks by chance. Headache Insights does not diagnose or recommend treatment.", language)}</p>
